@@ -1,18 +1,21 @@
 import { PrimaryCtaButton } from './PrimaryCtaButton'
 
+// Définit les propriétés pour la section Héro : lien de destination pour l'inscription
 type HeroSectionProps = {
   authTo: string
 }
 
+// Section principale de la page d'accueil (Hero Section) : accroche marketing et CTA
 export function HeroSection({ authTo }: HeroSectionProps) {
   return (
     <section className="mx-auto grid w-full max-w-6xl grid-cols-1 items-center gap-10 px-6 py-12 md:grid-cols-2 md:px-8 md:py-16 bg-white">
-      {/* Colonne Gauche */}
+      {/* Colonne Gauche : Titre accrocheur et bouton d'appel à l'action */}
       <div className="space-y-6 text-center md:text-left">
         <h1 className="text-4xl font-bold leading-tight text-slate-900 md:text-5xl lg:text-6xl tracking-tight">
           Créez des formulaires intelligents en 10 secondes avec l'IA
         </h1>
 
+        {/* Sous-titre adapté selon la taille d'écran */}
         <p className="hidden text-lg text-slate-600 md:block font-medium">
           Créer un formulaire de satisfaction
         </p>
@@ -20,6 +23,7 @@ export function HeroSection({ authTo }: HeroSectionProps) {
           Créer un formulaire de satisfaction
         </p>
 
+        {/* Bouton d'action principal */}
         <div className="pt-2 md:text-left text-center">
           <PrimaryCtaButton
             to={authTo}
@@ -29,9 +33,10 @@ export function HeroSection({ authTo }: HeroSectionProps) {
         </div>
       </div>
 
-      {/* Colonne Droite (Mockup Ordinateur Portable Propre) */}
+      {/* Colonne Droite : Représentation visuelle (mockup) d'un ordinateur portable */}
       <div className="flex w-full justify-center">
         <div className="relative w-full max-w-md aspect-[16/10] bg-slate-800 rounded-t-xl border-4 border-slate-700 p-2 shadow-2xl flex items-center justify-center text-white text-xs font-mono">
+          {/* Écran de simulation de l'interface */}
           <div className="w-full h-full bg-slate-900 rounded p-2 flex flex-col gap-2">
             <div className="border-b border-slate-700 pb-1 flex justify-between items-center text-[10px]">
               <span>✉ AgenticForms</span>

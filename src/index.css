@@ -1,7 +1,10 @@
+/* Importation des directives de base, composants et utilitaires de Tailwind CSS */
 @import "tailwindcss";
 
+/* Configuration globale du corps de la page */
 body {
   margin: 0;
+  /* Utilisation de !important pour forcer le style et éviter les conflits CSS */
   background-color: #ffffff !important;
-  color: #0f172a !important;
+  color: #0f172a !important; /* Un bleu très sombre, presque noir, pour une lecture optimale */
 }

@@ -7,7 +7,9 @@ import {
   siYoutube,
 } from 'simple-icons'
 
+// Composant affichant une liste de logos de partenaires ou clients (Preuve sociale)
 export function SocialProofSection() {
+  // Liste des marques avec leurs icônes importées depuis simple-icons
   const brands = [
     { name: 'Google', icon: siGoogle },
     { name: 'Meta', icon: siMeta },
@@ -24,6 +26,7 @@ export function SocialProofSection() {
           Plusieurs marques nous font confiance
         </p>
 
+        {/* Grille des logos de marques */}
         <div className="flex flex-wrap items-center justify-center gap-x-10 gap-y-5 md:gap-x-14 md:gap-y-6">
           {brands.map((brand) => (
             <button
@@ -32,6 +35,7 @@ export function SocialProofSection() {
               className="group inline-flex items-center gap-2 text-white/65 transition hover:text-white focus-visible:outline-none"
               aria-label={`Voir ${brand.name}`}
             >
+              {/* Rendu dynamique de l'icône SVG */}
               <svg
                 viewBox="0 0 24 24"
                 aria-label={`Logo ${brand.name}`}

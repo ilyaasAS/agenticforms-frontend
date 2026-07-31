@@ -1,14 +1,17 @@
 import { LegalLayout } from './LegalLayout'
 
+// Page dédiée aux Conditions Générales d'Utilisation (CGU)
 export function CguPage() {
   return (
     <LegalLayout title="Conditions Générales d'Utilisation">
+      {/* Introduction au contrat */}
       <p>
         L&apos;accès et l&apos;utilisation de la plateforme AgenticForms impliquent
         l&apos;acceptation pleine et entière des présentes Conditions Générales d&apos;Utilisation
         (CGU).
       </p>
 
+      {/* Clause 1 : Accès au compte utilisateur */}
       <section>
         <h2 className="text-xl font-semibold text-slate-900">1. Accès au service</h2>
         <p>
@@ -18,6 +21,7 @@ export function CguPage() {
         </p>
       </section>
 
+      {/* Clause 2 : Cadre légal d'utilisation */}
       <section>
         <h2 className="text-xl font-semibold text-slate-900">2. Utilisation autorisée</h2>
         <p>
@@ -27,6 +31,7 @@ export function CguPage() {
         </p>
       </section>
 
+      {/* Clause 3 : Droits sur les contenus */}
       <section>
         <h2 className="text-xl font-semibold text-slate-900">3. Propriété intellectuelle</h2>
         <p>
@@ -36,6 +41,7 @@ export function CguPage() {
         </p>
       </section>
 
+      {/* Clause 4 : Limitations de responsabilité */}
       <section>
         <h2 className="text-xl font-semibold text-slate-900">4. Responsabilité</h2>
         <p>
@@ -45,6 +51,7 @@ export function CguPage() {
         </p>
       </section>
 
+      {/* Clause 5 : Évolutions des conditions */}
       <section>
         <h2 className="text-xl font-semibold text-slate-900">5. Modification des CGU</h2>
         <p>

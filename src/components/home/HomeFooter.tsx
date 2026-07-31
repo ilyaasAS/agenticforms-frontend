@@ -1,5 +1,6 @@
 import { Link } from 'react-router-dom'
 
+// Liste des liens affichés dans le footer pour la navigation légale et de contact
 const footerLinks = [
   { to: '/cgv', label: 'CGV' },
   { to: '/cgu', label: 'CGU' },
@@ -8,6 +9,7 @@ const footerLinks = [
   { to: '/privacy', label: 'Politique de confidentialité' },
 ] as const
 
+// Composant pied de page (footer) commun à l'ensemble du site
 export function HomeFooter() {
   return (
     <footer
@@ -15,6 +17,7 @@ export function HomeFooter() {
       style={{ backgroundColor: '#07090d', color: '#ffffff' }}
     >
       <div className="mx-auto flex w-full max-w-6xl flex-col gap-6 px-6 md:flex-row md:items-center md:justify-between md:px-8">
+        {/* Navigation : génération dynamique des liens à partir de la liste footerLinks */}
         <nav className="flex flex-wrap items-center gap-8">
           {footerLinks.map((link) => (
             <Link
@@ -27,6 +30,7 @@ export function HomeFooter() {
           ))}
         </nav>
 
+        {/* Texte de copyright */}
         <p className="shrink-0 text-sm text-white/70 md:text-right">
           © 2026 AgenticForms. Tous droits réservés.
         </p>

@@ -1,16 +1,141 @@
 import { useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
+import { useAuth } from '../../auth/AuthContext'
 import { AgenticFormsLogo } from './AgenticFormsLogo'
 
 type HomeNavbarProps = {
-  loginTo: string
-  signupTo: string
+  loginTo?: string
+  signupTo?: string
 }
 
-export function HomeNavbar({ loginTo, signupTo }: HomeNavbarProps) {
+export function HomeNavbar({ loginTo = '/login', signupTo = '/register' }: HomeNavbarProps) {
+  const { isAuthenticated, isAuthLoading, logout } = useAuth()
+  const navigate = useNavigate()
   const [isMenuOpen, setIsMenuOpen] = useState(false)
+  const [loggingOut, setLoggingOut] = useState(false)
 
   const closeMenu = () => setIsMenuOpen(false)
+
+  async function handleLogout() {
+    setLoggingOut(true)
+    try {
+      await logout()
+      closeMenu()
+      navigate('/login', { replace: true })
+    } finally {
+      setLoggingOut(false)
+    }
+  }
+
+  const authActionsDesktop = (() => {
+    if (isAuthLoading) {
+      return (
+        <div className="h-9 w-40 animate-pulse rounded bg-white/10" aria-hidden="true" />
+      )
+    }
+
+    if (isAuthenticated) {
+      return (
+        <>
+          <Link
+            to="/dashboard"
+            className="rounded bg-[#2563eb] px-5 py-2 text-sm font-medium text-white transition hover:bg-blue-700"
+          >
+            Dashboard
+          </Link>
+          <Link
+            to="/dashboard/account"
+            className="rounded border border-white/25 px-5 py-2 text-sm font-medium text-white transition hover:bg-white/10"
+          >
+            Mon compte
+          </Link>
+          <button
+            type="button"
+            disabled={loggingOut}
+            onClick={() => void handleLogout()}
+            className="rounded bg-red-600 px-5 py-2 text-sm font-medium text-white transition hover:bg-red-700 disabled:opacity-60"
+          >
+            {loggingOut ? 'Déconnexion…' : 'Déconnexion'}
+          </button>
+        </>
+      )
+    }
+
+    return (
+      <>
+        <Link
+          to={loginTo}
+          className="rounded bg-[#2563eb] px-5 py-2 text-sm font-medium text-white transition hover:bg-blue-700"
+        >
+          Se connecter
+        </Link>
+        <Link
+          to={signupTo}
+          className="rounded bg-[#10b981] px-5 py-2 text-sm font-medium text-white transition hover:bg-emerald-600"
+        >
+          S&apos;inscrire
+        </Link>
+      </>
+    )
+  })()
+
+  const authActionsMobile = (() => {
+    if (isAuthLoading) {
+      return (
+        <div className="px-2 py-2 text-sm text-white/50" role="status">
+          Chargement de la session…
+        </div>
+      )
+    }
+
+    if (isAuthenticated) {
+      return (
+        <>
+          <Link
+            to="/dashboard"
+            onClick={closeMenu}
+            className="rounded px-2 py-2 text-base text-white/90 transition hover:bg-white/10 hover:text-white"
+          >
+            Dashboard
+          </Link>
+          <Link
+            to="/dashboard/account"
+            onClick={closeMenu}
+            className="rounded px-2 py-2 text-base text-white/90 transition hover:bg-white/10 hover:text-white"
+          >
+            Mon compte
+          </Link>
+          <button
+            type="button"
+            disabled={loggingOut}
+            onClick={() => void handleLogout()}
+            className="rounded px-2 py-2 text-left text-base text-white/90 transition hover:bg-white/10 hover:text-white disabled:opacity-60"
+          >
+            {loggingOut ? 'Déconnexion…' : 'Déconnexion'}
+          </button>
+        </>
+      )
+    }
+
+    return (
+      <>
+        <Link
+          to={loginTo}
+          onClick={closeMenu}
+          className="rounded px-2 py-2 text-base text-white/90 transition hover:bg-white/10 hover:text-white"
+        >
+          Connexion
+        </Link>
+        <Link
+          to={signupTo}
+          onClick={closeMenu}
+          className="rounded px-2 py-2 text-base text-white/90 transition hover:bg-white/10 hover:text-white"
+        >
+          Inscription
+        </Link>
+      </>
+    )
+  })()
 
   return (
     <header
@@ -25,23 +150,8 @@ export function HomeNavbar({ loginTo, signupTo }: HomeNavbarProps) {
           </span>
         </Link>
 
-        {/* Boutons Desktop */}
-        <div className="hidden items-center gap-3 md:flex">
-          <Link
-            to={loginTo}
-            className="rounded bg-[#2563eb] px-5 py-2 text-sm font-medium text-white transition hover:bg-blue-700"
-          >
-            Se connecter
-          </Link>
-          <Link
-            to={signupTo}
-            className="rounded bg-[#10b981] px-5 py-2 text-sm font-medium text-white transition hover:bg-emerald-600"
-          >
-            S'inscrire
-          </Link>
-        </div>
+        <div className="hidden items-center gap-3 md:flex">{authActionsDesktop}</div>
 
-        {/* Burger Mobile */}
         <button
           className="flex flex-col gap-1.5 p-1 md:hidden"
           aria-label="Menu"
@@ -65,20 +175,7 @@ export function HomeNavbar({ loginTo, signupTo }: HomeNavbarProps) {
             >
               Accueil
             </Link>
-            <Link
-              to={loginTo}
-              onClick={closeMenu}
-              className="rounded px-2 py-2 text-base text-white/90 transition hover:bg-white/10 hover:text-white"
-            >
-              Connexion
-            </Link>
-            <Link
-              to={signupTo}
-              onClick={closeMenu}
-              className="rounded px-2 py-2 text-base text-white/90 transition hover:bg-white/10 hover:text-white"
-            >
-              Inscription
-            </Link>
+            {authActionsMobile}
           </div>
         </div>
       )}

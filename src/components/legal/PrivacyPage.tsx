@@ -1,15 +1,18 @@
 import { Link } from 'react-router-dom'
 import { LegalLayout } from './LegalLayout'
 
+// Page dédiée à la Politique de Confidentialité (RGPD)
 export function PrivacyPage() {
   return (
     <LegalLayout title="Politique de confidentialité">
+      {/* Introduction : contexte RGPD */}
       <p>
         La présente politique décrit la manière dont AgenticForms collecte, utilise et protège
         vos données personnelles conformément au Règlement Général sur la Protection des Données
         (RGPD).
       </p>
 
+      {/* Clause 1 : Types de données traitées */}
       <section>
         <h2 className="text-xl font-semibold text-slate-900">1. Données collectées</h2>
         <p>
@@ -18,6 +21,7 @@ export function PrivacyPage() {
         </p>
       </section>
 
+      {/* Clause 2 : Raisons d'utilisation des données */}
       <section>
         <h2 className="text-xl font-semibold text-slate-900">2. Finalités du traitement</h2>
         <p>
@@ -26,6 +30,7 @@ export function PrivacyPage() {
         </p>
       </section>
 
+      {/* Clause 3 : Cadre juridique du traitement */}
       <section>
         <h2 className="text-xl font-semibold text-slate-900">3. Base légale</h2>
         <p>
@@ -34,6 +39,7 @@ export function PrivacyPage() {
         </p>
       </section>
 
+      {/* Clause 4 : Politique de rétention des données */}
       <section>
         <h2 className="text-xl font-semibold text-slate-900">4. Durée de conservation</h2>
         <p>
@@ -43,6 +49,7 @@ export function PrivacyPage() {
         </p>
       </section>
 
+      {/* Clause 5 : Droits des utilisateurs */}
       <section>
         <h2 className="text-xl font-semibold text-slate-900">5. Vos droits</h2>
         <p>
@@ -56,6 +63,7 @@ export function PrivacyPage() {
         </p>
       </section>
 
+      {/* Clause 6 : Gestion des traceurs */}
       <section>
         <h2 className="text-xl font-semibold text-slate-900">6. Cookies</h2>
         <p>

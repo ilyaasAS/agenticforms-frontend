@@ -36,13 +36,31 @@ function MicrosoftIcon() {
   )
 }
 
+const BACKEND_URL = (import.meta.env.VITE_BACKEND_URL as string | undefined)?.replace(/\/$/, '')
+  || 'http://localhost:8080'
+
 const providers = [
-  { id: 'google', name: 'Google', icon: <GoogleIcon /> },
-  { id: 'microsoft', name: 'Microsoft', icon: <MicrosoftIcon /> },
+  {
+    id: 'google',
+    name: 'Google',
+    icon: <GoogleIcon />,
+    authorizationPath: '/oauth2/authorization/google',
+  },
+  {
+    id: 'microsoft',
+    name: 'Microsoft',
+    icon: <MicrosoftIcon />,
+    authorizationPath: '/oauth2/authorization/azure',
+  },
 ] as const
 
 export function AuthSocialButtons({ mode }: AuthSocialButtonsProps) {
   const action = mode === 'login' ? 'Se connecter' : "S'inscrire"
+
+  function startOAuth(authorizationPath: string) {
+    const intent = mode === 'signup' ? 'signup' : 'login'
+    window.location.href = `${BACKEND_URL}${authorizationPath}?intent=${intent}`
+  }
 
   return (
     <div className="space-y-3">
@@ -50,6 +68,7 @@ export function AuthSocialButtons({ mode }: AuthSocialButtonsProps) {
         <button
           key={provider.id}
           type="button"
+          onClick={() => startOAuth(provider.authorizationPath)}
           className="flex w-full items-center justify-center gap-3 rounded-full border border-black/15 bg-white px-5 py-3 text-sm font-medium text-black transition hover:bg-black/[0.02]"
         >
           {provider.icon}

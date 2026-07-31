@@ -1,5 +1,7 @@
+// Type définissant les catégories d'icônes disponibles pour les cartes
 type CardIconType = 'ai' | 'analytics' | 'database'
 
+// Données des cartes de fonctionnalités : titre, description, styles et type d'icône
 const cards: Array<{
   title: string
   text: string
@@ -34,6 +36,7 @@ const cards: Array<{
   },
 ]
 
+// Composant pour afficher l'icône SVG correspondante selon le type
 function CardIcon({ type }: { type: CardIconType }) {
   if (type === 'ai') {
     return (
@@ -67,6 +70,7 @@ function CardIcon({ type }: { type: CardIconType }) {
   )
 }
 
+// Section affichant les fonctionnalités clés du service
 export function FeaturesSection() {
   return (
     <section className="w-full bg-white py-16">
@@ -82,6 +86,7 @@ export function FeaturesSection() {
               key={card.title}
               className={`${card.color} min-h-[340px] rounded-2xl p-8 text-slate-900 shadow-sm`}
             >
+              {/* Conteneur d'icône stylisé */}
               <div
                 className={`flex h-14 w-14 items-center justify-center rounded-xl border border-white/70 shadow-md ${card.iconBg}`}
               >
@@ -104,6 +109,7 @@ export function FeaturesSection() {
               key={`${card.title}-mobile`}
               className={`${card.color} flex items-center gap-5 rounded-xl p-5 text-slate-900 shadow-xs`}
             >
+              {/* Version compacte de l'icône pour mobile */}
               <div
                 className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-lg border border-white/70 shadow-sm ${card.iconBg}`}
               >

@@ -1,9 +1,11 @@
 import { Link } from 'react-router-dom'
 import { LegalLayout } from './LegalLayout'
 
+// Page dédiée aux mentions légales obligatoires
 export function MentionsLegalesPage() {
   return (
     <LegalLayout title="Mentions Légales">
+      {/* Informations sur l'identité de l'éditeur */}
       <section>
         <h2 className="text-xl font-semibold text-slate-900">Éditeur du site</h2>
         <p>
@@ -15,11 +17,13 @@ export function MentionsLegalesPage() {
         </p>
       </section>
 
+      {/* Identité du directeur de publication */}
       <section>
         <h2 className="text-xl font-semibold text-slate-900">Directeur de la publication</h2>
         <p>Le représentant légal d&apos;AgenticForms.</p>
       </section>
 
+      {/* Informations sur l'hébergeur du service */}
       <section>
         <h2 className="text-xl font-semibold text-slate-900">Hébergement</h2>
         <p>
@@ -28,6 +32,7 @@ export function MentionsLegalesPage() {
         </p>
       </section>
 
+      {/* Avertissement sur les droits d'auteur */}
       <section>
         <h2 className="text-xl font-semibold text-slate-900">Propriété intellectuelle</h2>
         <p>
@@ -37,6 +42,7 @@ export function MentionsLegalesPage() {
         </p>
       </section>
 
+      {/* Renvoi vers la gestion des données personnelles */}
       <section>
         <h2 className="text-xl font-semibold text-slate-900">Données personnelles</h2>
         <p>
