@@ -1,20 +1,42 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
-import {
-  BookOpen,
-  Calendar,
-  CheckCircle2,
-  CreditCard,
-  Eye,
-  FileText,
-  Lock,
-  type LucideIcon,
-} from 'lucide-react'
+import { Bot, CheckCircle2, GitFork } from 'lucide-react'
 import { FormEditorShell } from './FormEditorShell'
 import { FormFieldsEditor } from './FormFieldsEditor'
 import { getTheme, pageTypeOptions, type FormPageType, type FormQuestion } from './formData'
+import { ThemePickerPanel } from './ThemePickerModal'
 import { mockUser } from '../accountData'
-import { parseSchedulingMeta, SchedulingEditorView } from './SchedulingEditorView'
+import {
+  CalendlyAccountPickerModal,
+  NativeSchedulingSettingsPanel,
+  NativeSchedulingSetupFlow,
+  SchedulerPickerModal,
+  SchedulingEditorView,
+  SchedulingSettingsModal,
+  SchedulingSettingsPanel,
+  buildSchedulingMeta,
+  isSchedulingSlotField,
+  parseSchedulingMeta,
+  schedulingHostLabel,
+  type NativeSchedulingSetupResult,
+  type SchedulingSettingsTab,
+} from '../../builder/scheduling'
+import { useAuth } from '../../../auth/AuthContext'
+import {
+  calendlyOAuthErrorMessage,
+  getCalendlyStatus,
+  listCalendlyEventTypes,
+  startCalendlyOAuth,
+  type CalendlyEventType,
+} from '../../../api/calendlyApi'
+import {
+  disconnectStripe,
+  getStripeStatus,
+  startStripeOAuth,
+  stripeOAuthErrorMessage,
+} from '../../../api/stripeApi'
+import { getGoogleCalendarStatus } from '../../../api/googleCalendarApi'
+import { getForm, listForms, updateForm } from '../../../api/formApi'
 import { useFormDocument } from '../../../forms/useFormDocument'
 import { LogicModal } from '../../builder/logic/LogicModal'
 import { ElementsPanel } from '../../builder/elements/ElementsPanel'
@@ -23,7 +45,13 @@ import {
   ELEMENT_CATALOG,
   type CatalogElement,
 } from '../../builder/elements/elementCatalog'
+import {
+  buildCatalogFieldChangePayload,
+  buildCatalogPlaceholder,
+  buildCatalogSettings,
+} from '../../builder/elements/catalogFieldDefaults'
 import { PageTabsBar } from '../../builder/pages/PageTabsBar'
+import { PageTypeGlyph } from '../../builder/pages/pageTypeIcons'
 import { isEditableKeyboardTarget } from '../../builder/pages/pageClipboard'
 import { FieldSettingsSidebar } from '../../builder/fields/FieldSettingsSidebar'
 import {
@@ -32,21 +60,61 @@ import {
   CoverSettingsPanel,
   type CoverPagePatch,
 } from '../../builder/cover'
+import {
+  EndingBlockSettingsPanel,
+  EndingCanvas,
+  EndingSidebar,
+  ENDING_ELEMENT_CATALOG,
+  ENDING_ELEMENT_MIME,
+  ENDING_MAIN_BLOCK_ID,
+  createEndingBlock,
+  normalizeEndingConfig,
+  type EndingBlock,
+  type EndingCatalogElement,
+  type EndingConfig,
+} from '../../builder/ending'
+import {
+  createSharedEndingBlock,
+  isEndingSharedCatalogElement,
+  normalizeCanvasOrder,
+  normalizeContentBlocks,
+  type FormCanvasItem,
+} from '../../builder/fields/formEndingBridge'
+import {
+  ReviewCanvas,
+  ensureReviewContentBlocks,
+  type ReviewCanvasSelection,
+} from '../../builder/review/ReviewCanvas'
+import { ReviewSettingsPanel, type ReviewSettingsPart } from '../../builder/review/ReviewSettingsPanel'
+import {
+  buildReviewRowsFromQuestions,
+  collectReviewQuestions,
+} from '../../builder/review/buildReviewRows'
+import { normalizeReviewConfig } from '../../builder/review/reviewTypes'
+import {
+  LoginCanvas,
+  LoginNameModal,
+  LoginSettingsPanel,
+  normalizeLoginConfig,
+} from '../../builder/login'
+import {
+  PaymentCanvas,
+  PaymentProductModal,
+  PaymentSettingsPanel,
+  PaymentSetupFlow,
+  normalizePaymentConfig,
+} from '../../builder/payment'
+import {
+  createDefaultProgressBar,
+  FormProgressBarView,
+} from '../../builder/progress/FormProgressBarView'
+import { ProgressBarSettingsPanel } from '../../builder/progress/ProgressBarSettingsPanel'
+import { useWorkspace } from '../../../workspace/WorkspaceContext'
 
-/** Chat agent disponible via le switcher gauche (Elements / Agent). */
+/** Chat agent ouvert via le bouton « Agent IA » sous Thème (style Fillout). */
 const AGENT_CHAT_ENABLED = true
 
-const PAGE_TYPE_ICONS: Record<FormPageType, LucideIcon> = {
-  form: FileText,
-  cover: BookOpen,
-  ending: CheckCircle2,
-  review: Eye,
-  payment: CreditCard,
-  login: Lock,
-  scheduling: Calendar,
-}
-
-type LeftPanelMode = 'elements' | 'agent'
+type LeftPanelMode = 'elements' | 'agent' | 'theme'
 type AgentChatMessage = {
   id: string
   role: 'user' | 'assistant'
@@ -158,28 +226,22 @@ function PageTypeMenu({ onSelect, onClose }: { onSelect: (type: FormPageType) =>
       </div>
       <div className="max-h-80 overflow-y-auto p-1">
         {pageTypeOptions.map((option) => {
-          const Icon = PAGE_TYPE_ICONS[option.type]
           return (
-            <button
-              key={option.type}
-              type="button"
-              onClick={() => {
-                onSelect(option.type)
-                onClose()
-              }}
+          <button
+            key={option.type}
+            type="button"
+            onClick={() => {
+              onSelect(option.type)
+              onClose()
+            }}
               className="flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left transition hover:bg-slate-50"
             >
-              <span
-                className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ${option.iconBg}`}
-                aria-hidden
-              >
-                <Icon size={18} strokeWidth={2} />
-              </span>
+              <PageTypeGlyph type={option.type} iconSize={18} className="h-8 w-8" />
               <span className="min-w-0">
-                <span className="block text-sm font-semibold text-slate-900">{option.label}</span>
-                <span className="block text-xs text-slate-500">{option.description}</span>
-              </span>
-            </button>
+              <span className="block text-sm font-semibold text-slate-900">{option.label}</span>
+              <span className="block text-xs text-slate-500">{option.description}</span>
+            </span>
+          </button>
           )
         })}
       </div>
@@ -197,7 +259,7 @@ function secondaryPageHint(type: FormPageType): { title: string; body: string } 
     case 'payment':
       return {
         title: 'Aperçu — Paiement',
-        body: 'Aperçu des informations collectées avant le paiement. Les champs restent ceux du formulaire.',
+        body: 'Les répondants verront ce produit avant de payer. Stripe sera branché ensuite.',
       }
     case 'login':
       return {
@@ -212,14 +274,18 @@ function secondaryPageHint(type: FormPageType): { title: string; body: string } 
 export function FormEditPage() {
   const navigate = useNavigate()
   const [searchParams, setSearchParams] = useSearchParams()
+  const { activeWorkspaceId, members } = useWorkspace()
+  const { user } = useAuth()
   const {
     formId,
     form,
     activePageId,
     setActivePageId,
     renameForm,
-    setFormTitle,
+    setTheme,
+    setBackgroundImage,
     updatePage,
+    setProgressBar,
     updateDescription,
     addPage,
     loadForm,
@@ -232,6 +298,7 @@ export function FormEditPage() {
     isInvalidId,
     retry,
     addCatalogElement,
+    moveFieldToIndex,
     reorderPages,
     setPageAsFirst,
     renamePage,
@@ -248,31 +315,193 @@ export function FormEditPage() {
   } = useFormDocument()
   const [showRename, setShowRename] = useState(false)
   const [showPageMenu, setShowPageMenu] = useState(false)
+  const pageMenuRef = useRef<HTMLDivElement | null>(null)
   const [showLogic, setShowLogic] = useState(false)
   const [pendingCoverName, setPendingCoverName] = useState(false)
+  const [pendingLoginName, setPendingLoginName] = useState(false)
+  const [paymentSetupOpen, setPaymentSetupOpen] = useState(false)
+  const [paymentProductEditOpen, setPaymentProductEditOpen] = useState(false)
   const [dropActive, setDropActive] = useState(false)
   const [leftPanel, setLeftPanel] = useState<LeftPanelMode>('elements')
   const [selectedFieldId, setSelectedFieldId] = useState<number | null>(null)
   const [settingsOpen, setSettingsOpen] = useState(false)
+  const [endingSettingsBlockId, setEndingSettingsBlockId] = useState<string | null>(null)
+  const [formContentBlockId, setFormContentBlockId] = useState<string | null>(null)
+  const [formContentSettingsBlockId, setFormContentSettingsBlockId] = useState<string | null>(null)
+  const [reviewSelected, setReviewSelected] = useState<ReviewCanvasSelection | null>(null)
+  const [reviewSettingsPart, setReviewSettingsPart] = useState<ReviewSettingsPart | null>(null)
+  const [progressSettingsOpen, setProgressSettingsOpen] = useState(false)
   const [agentMessage, setAgentMessage] = useState('')
   const [agentBusy, setAgentBusy] = useState(false)
   const [chat, setChat] = useState<AgentChatMessage[]>([])
   const [agentHighlighted, setAgentHighlighted] = useState(false)
   const agentInputRef = useRef<HTMLTextAreaElement>(null)
   const coverPersistTimerRef = useRef<number | null>(null)
+  const fieldTypeToastTimerRef = useRef<number | null>(null)
+  const [fieldTypeToast, setFieldTypeToast] = useState<string | null>(null)
+  const [schedulerPickerOpen, setSchedulerPickerOpen] = useState(false)
+  const [schedulingSettingsOpen, setSchedulingSettingsOpen] = useState(false)
+  const [calendlyOAuthConnected, setCalendlyOAuthConnected] = useState(false)
+  const [calendlyEvents, setCalendlyEvents] = useState<CalendlyEventType[]>([])
+  const [calendlyAccountEmail, setCalendlyAccountEmail] = useState<string | null>(null)
+  const [calendlyAccountPickerOpen, setCalendlyAccountPickerOpen] = useState(false)
+  const [stripeConnected, setStripeConnected] = useState(false)
+  const [stripeEmail, setStripeEmail] = useState<string | null>(null)
+  const [stripeConnectEnabled, setStripeConnectEnabled] = useState(false)
+  const [nativeSetupOpen, setNativeSetupOpen] = useState(false)
+  const [nativeSchedulingTab, setNativeSchedulingTab] = useState<'event' | 'booking'>('event')
+  const [nativeSettingsOpen, setNativeSettingsOpen] = useState(false)
+  const [nativeSettingsTab, setNativeSettingsTab] = useState<SchedulingSettingsTab>('availability')
+  const prunedSchedulingSlotsRef = useRef(false)
 
   const selectedQuestion =
     questions.find((question) => question.id_question === selectedFieldId) ?? null
 
+  function showFieldTypeToast(message: string) {
+    setFieldTypeToast(message)
+    if (fieldTypeToastTimerRef.current != null) {
+      window.clearTimeout(fieldTypeToastTimerRef.current)
+    }
+    fieldTypeToastTimerRef.current = window.setTimeout(() => {
+      setFieldTypeToast(null)
+      fieldTypeToastTimerRef.current = null
+    }, 2800)
+  }
+
+  async function handleChangeFieldCatalog(fieldId: number, element: CatalogElement) {
+    if (element.stub) return
+    const question = questions.find((item) => item.id_question === fieldId)
+    if (!question) return
+    const currentType = question.fieldType ?? 'TEXT'
+    if (currentType === element.fieldType && (question.uiComponent ?? '') === element.id) {
+      return
+    }
+    try {
+      await updateField(fieldId, buildCatalogFieldChangePayload(element, question))
+      showFieldTypeToast(`Champ changé en ${element.label}`)
+    } catch {
+      // Erreur affichée via le contexte éditeur.
+    }
+  }
+
   const theme = getTheme(form.themeId)
   const activePage = form.pages.find((page) => page.id === activePageId) ?? form.pages[0]
   const isCoverPage = activePage?.type === 'cover'
+  const isEndingPage = activePage?.type === 'ending'
+  const isReviewPage = activePage?.type === 'review'
+  const isLoginPage = activePage?.type === 'login'
+  const isPaymentPage = activePage?.type === 'payment'
   const primaryCoverId = form.pages.find((page) => page.type === 'cover')?.id
-  const showsCentralFields =
-    activePage?.type === 'form' ||
-    activePage?.type === 'review' ||
-    activePage?.type === 'payment' ||
-    activePage?.type === 'login'
+  const showsCentralFields = activePage?.type === 'form'
+  const reviewConfig = normalizeReviewConfig(activePage?.reviewConfig)
+  const loginConfig = normalizeLoginConfig(activePage?.loginConfig)
+  const paymentConfig = normalizePaymentConfig(activePage?.paymentConfig)
+  const reviewRows = buildReviewRowsFromQuestions(form.pages, reviewConfig)
+  const formQuestionsForReview = collectReviewQuestions(form.pages)
+
+  const endingConfig = normalizeEndingConfig(activePage?.endingConfig)
+
+  useEffect(() => {
+    if (!isEndingPage) setEndingSettingsBlockId(null)
+  }, [isEndingPage])
+
+  useEffect(() => {
+    if (!isReviewPage) {
+      setReviewSelected(null)
+      setReviewSettingsPart(null)
+    }
+  }, [isReviewPage])
+
+  useEffect(() => {
+    if (!showsCentralFields && !isReviewPage) {
+      setFormContentBlockId(null)
+      setFormContentSettingsBlockId(null)
+    }
+  }, [showsCentralFields, isReviewPage])
+
+  /** Page Revoir : garantir un bloc Titre catalogue si absent. */
+  useEffect(() => {
+    if (!isReviewPage || !activePage) return
+    const ensured = ensureReviewContentBlocks(activePage)
+    const current = normalizeContentBlocks(activePage.contentBlocks)
+    if (ensured.length === current.length && ensured.every((b, i) => b.id === current[i]?.id)) {
+      return
+    }
+    updatePage(activePage.id, { contentBlocks: ensured })
+    scheduleCoverPersist()
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- une fois par page id
+  }, [isReviewPage, activePage?.id])
+
+  // Comme la page Merci : clic hors élément / panneau → désélection + fermeture options.
+  useEffect(() => {
+    if (isEndingPage) return
+    if (
+      !selectedFieldId &&
+      !settingsOpen &&
+      !formContentBlockId &&
+      !formContentSettingsBlockId &&
+      !reviewSelected &&
+      !reviewSettingsPart
+    ) {
+      return
+    }
+
+    function clearFormCanvasSelection() {
+      setSelectedFieldId(null)
+      setSettingsOpen(false)
+      setFormContentBlockId(null)
+      setFormContentSettingsBlockId(null)
+    }
+
+    function onPointerDown(event: PointerEvent) {
+      const target = event.target
+      if (!(target instanceof Element)) return
+      if (target.closest('[data-form-field-chrome]')) return
+      if (target.closest('[data-review-chrome]')) return
+      if (target.closest('[data-form-settings-panel]')) return
+      if (target.closest('[data-conditional-logic-builder]')) return
+      if (target.closest('[data-ending-settings-panel]')) return
+      if (target.closest('[data-review-settings-panel]')) return
+      if (target.closest('[data-ending-code-modal]')) return
+      if (target.closest('[role="dialog"][aria-modal="true"]')) return
+      clearFormCanvasSelection()
+      setReviewSelected(null)
+      setReviewSettingsPart(null)
+    }
+
+    document.addEventListener('pointerdown', onPointerDown, true)
+    return () => document.removeEventListener('pointerdown', onPointerDown, true)
+  }, [
+    isEndingPage,
+    selectedFieldId,
+    settingsOpen,
+    formContentBlockId,
+    formContentSettingsBlockId,
+    reviewSelected,
+    reviewSettingsPart,
+  ])
+
+  useEffect(() => {
+    if (!showPageMenu) return
+
+    function onDocPointerDown(event: PointerEvent) {
+      const target = event.target as Node | null
+      if (!target) return
+      if (pageMenuRef.current?.contains(target)) return
+      setShowPageMenu(false)
+    }
+
+    function onKeyDown(event: KeyboardEvent) {
+      if (event.key === 'Escape') setShowPageMenu(false)
+    }
+
+    document.addEventListener('pointerdown', onDocPointerDown, true)
+    document.addEventListener('keydown', onKeyDown)
+    return () => {
+      document.removeEventListener('pointerdown', onDocPointerDown, true)
+      document.removeEventListener('keydown', onKeyDown)
+    }
+  }, [showPageMenu])
 
   function scheduleCoverPersist() {
     if (coverPersistTimerRef.current != null) {
@@ -280,7 +509,9 @@ export function FormEditPage() {
     }
     coverPersistTimerRef.current = window.setTimeout(() => {
       coverPersistTimerRef.current = null
-      void persistPages().catch(() => undefined)
+      void persistPages().catch(() => {
+        // L’erreur est déjà posée dans FormEditorContext via setError.
+      })
     }, 450)
   }
 
@@ -290,13 +521,433 @@ export function FormEditPage() {
     scheduleCoverPersist()
   }
 
+  function handleEndingConfigChange(next: EndingConfig) {
+    if (!activePage || activePage.type !== 'ending') return
+    updatePage(activePage.id, { endingConfig: normalizeEndingConfig(next) })
+    scheduleCoverPersist()
+  }
+
+  function updateSecondaryBlock(blockId: string, patch: Partial<EndingBlock>) {
+    if (!activePage || activePage.type !== 'ending') return
+    if (blockId === ENDING_MAIN_BLOCK_ID) return
+    const config = normalizeEndingConfig(activePage.endingConfig)
+    handleEndingConfigChange({
+      ...config,
+      blocks: (config.blocks ?? []).map((block) =>
+        block.id === blockId ? { ...block, ...patch } : block,
+      ),
+    })
+  }
+
+  function enableProgressBar() {
+    const existing = form.progressBar
+    if (existing?.enabled) {
+      setProgressSettingsOpen(true)
+      setEndingSettingsBlockId(null)
+      setSettingsOpen(false)
+      setSelectedFieldId(null)
+      setFormContentSettingsBlockId(null)
+      return
+    }
+    const next = createDefaultProgressBar(theme.buttonBg)
+    setProgressBar(next)
+    if (activePage) {
+      updatePage(activePage.id, {
+        progressStepId: activePage.progressStepId || next.steps[0]?.id || null,
+      })
+    }
+    setProgressSettingsOpen(true)
+    setEndingSettingsBlockId(null)
+    setSettingsOpen(false)
+    setSelectedFieldId(null)
+    scheduleCoverPersist()
+  }
+
+  function requestLoginPage() {
+    if (form.pages.some((page) => page.type === 'login')) {
+      const existing = form.pages.find((page) => page.type === 'login')
+      if (existing) setActivePageId(existing.id)
+      return
+    }
+    setPendingLoginName(true)
+  }
+
+  function requestPaymentPage() {
+    setPaymentSetupOpen(true)
+  }
+
+  function handleAddEndingElement(element: EndingCatalogElement) {
+    if (element.id === 'payment_page') {
+      requestPaymentPage()
+      return
+    }
+    if (element.id === 'login_page') {
+      requestLoginPage()
+      return
+    }
+    if (element.id === 'scheduling_page') {
+      setSchedulerPickerOpen(true)
+      return
+    }
+    if (element.id === 'progress_bar') {
+      enableProgressBar()
+      return
+    }
+    if (!activePage || activePage.type !== 'ending') return
+    const config = normalizeEndingConfig(activePage.endingConfig)
+    const block = createEndingBlock(element.id, { label: element.label })
+    handleEndingConfigChange({
+      ...config,
+      blocks: [...(config.blocks ?? []), block],
+    })
+  }
+
   function handleSelectPageType(type: FormPageType) {
     setShowPageMenu(false)
     if (type === 'cover') {
       setPendingCoverName(true)
       return
     }
+    if (type === 'scheduling') {
+      setSchedulerPickerOpen(true)
+      return
+    }
+    if (type === 'login') {
+      requestLoginPage()
+      return
+    }
+    if (type === 'payment') {
+      requestPaymentPage()
+      return
+    }
     addPage(type)
+  }
+
+  const isSchedulingPage = activePage?.type === 'scheduling'
+  const schedulingMeta = parseSchedulingMeta(activePage?.description)
+  const isNativeSchedulingPage = isSchedulingPage && schedulingMeta.provider === 'native'
+  const nativeOrganizerLabel = (() => {
+    if (schedulingMeta.organizer.trim()) return schedulingMeta.organizer.trim()
+    const byId = members.find((member) => String(member.userId) === schedulingMeta.organizerId)
+    if (byId) return schedulingHostLabel(byId.fullName, byId.email)
+    const self = members.find((member) => member.userId === user?.id)
+    if (self) return schedulingHostLabel(self.fullName, self.email)
+    return user?.fullName?.trim() || user?.email || `${mockUser.firstName} ${mockUser.lastName.toUpperCase()}`
+  })()
+  const nativeBookingFields =
+    isNativeSchedulingPage && activePage
+      ? activePage.questions.map((question) => ({
+          id: question.id_question,
+          label: question.texte_question,
+          uiComponent: question.uiComponent,
+          fieldType: question.fieldType,
+        }))
+      : []
+
+  function patchSchedulingMeta(patch: Partial<typeof schedulingMeta>) {
+    if (!activePage || activePage.type !== 'scheduling') return
+    const prev = parseSchedulingMeta(activePage.description)
+    const next = { ...prev, ...patch }
+    updatePage(activePage.id, { description: buildSchedulingMeta(next) })
+    scheduleCoverPersist()
+    void syncNativeSchedulingAcrossWorkspace(prev, next)
+  }
+
+  async function syncNativeSchedulingAcrossWorkspace(
+    prevMeta: typeof schedulingMeta,
+    sourceMeta: typeof schedulingMeta,
+  ) {
+    if (!activeWorkspaceId || !formId || prevMeta.provider !== 'native') return
+    const sharedKeys: Array<keyof typeof schedulingMeta> = [
+      'availabilitySchedules',
+      'availabilitySchedule',
+      'durationLabel',
+      'timezone',
+      'startTimeIncrement',
+      'limitFutureBookings',
+      'limitFutureMode',
+      'limitFutureDays',
+      'limitFutureStart',
+      'limitFutureEnd',
+      'minNoticeEnabled',
+      'minNoticeHours',
+      'dailyEventLimitEnabled',
+      'dailyEventLimit',
+      'bufferEnabled',
+      'bufferBefore',
+      'bufferAfter',
+      'destinationCalendar',
+      'conflictCalendars',
+      'calendarConnected',
+      'calendarEmail',
+    ]
+
+    try {
+      const forms = await listForms(activeWorkspaceId)
+      await Promise.all(
+        forms
+          .filter((item) => item.id !== formId)
+          .map(async (summary) => {
+            const detail = await getForm(activeWorkspaceId, summary.id)
+            if (!detail.pages?.length) return
+            let touched = false
+            const nextPages = detail.pages.map((page) => {
+              if (page.type !== 'scheduling' || !page.description) return page
+              const pageMeta = parseSchedulingMeta(page.description)
+              if (pageMeta.provider !== 'native') return page
+              const merged = { ...pageMeta }
+              for (const key of sharedKeys) {
+                ;(merged as typeof schedulingMeta)[key] = sourceMeta[key] as never
+              }
+              const nextDescription = buildSchedulingMeta(merged)
+              if (nextDescription === page.description) return page
+              touched = true
+              return { ...page, description: nextDescription }
+            })
+            if (!touched) return
+            await updateForm(activeWorkspaceId, summary.id, { pages: nextPages })
+          }),
+      )
+    } catch {
+      // Keep current form changes even if workspace propagation fails.
+    }
+  }
+
+  async function ensureSchedulingSlotField() {
+    const page = formRefPage()
+    if (!page || page.type !== 'scheduling') return
+    if (page.questions.some((question) => isSchedulingSlotField(question))) return
+    await addField({
+      label: 'Rendez-vous',
+      fieldType: 'TEXT',
+      required: true,
+      uiComponent: 'scheduling_page',
+      settings: { schedulingSlot: true },
+    })
+  }
+
+  function formRefPage() {
+    return form.pages.find((page) => page.id === activePageId) ?? null
+  }
+
+  async function loadCalendlyEvents() {
+    const payload = await listCalendlyEventTypes()
+    setCalendlyEvents(payload.events ?? [])
+    return payload.events ?? []
+  }
+
+  async function refreshCalendlyConnection() {
+    const status = await getCalendlyStatus()
+    setCalendlyOAuthConnected(status.connected)
+    setCalendlyAccountEmail(status.email)
+    if (!status.connected) {
+      setCalendlyEvents([])
+      return status
+    }
+    try {
+      await loadCalendlyEvents()
+    } catch {
+      setCalendlyEvents([])
+    }
+    return status
+  }
+
+  function attachCalendlyToPage(resetEvent = false) {
+    patchSchedulingMeta(
+      resetEvent ? { linked: true, url: '', eventName: '' } : { linked: true },
+    )
+    setSchedulingSettingsOpen(true)
+    setCalendlyAccountPickerOpen(false)
+    void ensureSchedulingSlotField()
+  }
+
+  async function runCalendlyOAuth(switchAccount = false) {
+    const previousEmail = calendlyAccountEmail
+    const result = await startCalendlyOAuth({ switchAccount })
+    if (!result.ok) {
+      if (result.error !== 'cancelled') {
+        showFieldTypeToast(calendlyOAuthErrorMessage(result.error))
+      }
+      return false
+    }
+    try {
+      const status = await refreshCalendlyConnection()
+      if (
+        switchAccount
+        && previousEmail
+        && status.email
+        && status.email.toLowerCase() === previousEmail.toLowerCase()
+      ) {
+        showFieldTypeToast(
+          'Toujours le même compte Calendly. Déconnecte-toi d’abord sur calendly.com (photo → Log out), puis réessaie. Si Calendly passe par Google, choisis « Utiliser un autre compte ».',
+        )
+        return false
+      }
+      attachCalendlyToPage(switchAccount)
+      return true
+    } catch {
+      showFieldTypeToast(calendlyOAuthErrorMessage('oauth_failed'))
+      return false
+    }
+  }
+
+  async function handleConnectCalendly() {
+    if (calendlyOAuthConnected) {
+      setCalendlyAccountPickerOpen(true)
+      return
+    }
+    await runCalendlyOAuth(false)
+  }
+
+  async function handleRefreshCalendlyEvents() {
+    if (!calendlyOAuthConnected) {
+      await handleConnectCalendly()
+      return
+    }
+    try {
+      await loadCalendlyEvents()
+    } catch {
+      showFieldTypeToast('Impossible de rafraîchir les événements Calendly.')
+    }
+  }
+
+  async function refreshStripeConnection() {
+    const status = await getStripeStatus()
+    setStripeConnected(status.connected)
+    setStripeEmail(status.email)
+    setStripeConnectEnabled(status.connectEnabled)
+    return status
+  }
+
+  async function handleConnectStripe() {
+    if (stripeConnected) {
+      showFieldTypeToast(
+        stripeEmail
+          ? `Stripe connecté (${stripeEmail})`
+          : 'Stripe est déjà connecté.',
+      )
+      return
+    }
+    const result = await startStripeOAuth()
+    if (!result.ok) {
+      if (result.error !== 'cancelled') {
+        showFieldTypeToast(stripeOAuthErrorMessage(result.error))
+      }
+      return
+    }
+    try {
+      const status = await refreshStripeConnection()
+      if (!status.configured) {
+        showFieldTypeToast(stripeOAuthErrorMessage('not_configured'))
+        return
+      }
+      showFieldTypeToast(
+        status.connectEnabled
+          ? 'Stripe connecté.'
+          : 'Stripe prêt (mode plateforme — clés API).',
+      )
+    } catch {
+      showFieldTypeToast(stripeOAuthErrorMessage('oauth_failed'))
+    }
+  }
+
+  async function handleDisconnectStripe() {
+    try {
+      await disconnectStripe()
+      setStripeConnected(false)
+      setStripeEmail(null)
+      const status = await refreshStripeConnection()
+      if (status.connected && !status.connectEnabled) {
+        showFieldTypeToast('Mode plateforme actif : les clés API Stripe restent utilisables.')
+      } else {
+        showFieldTypeToast('Stripe déconnecté.')
+      }
+    } catch {
+      showFieldTypeToast('Impossible de déconnecter Stripe.')
+    }
+  }
+
+  function handleSelectCalendlyEvent(
+    url: string,
+    eventName: string,
+    durationMinutes?: number | null,
+  ) {
+    patchSchedulingMeta({
+      url,
+      eventName,
+      durationLabel:
+        durationMinutes && durationMinutes > 0
+          ? `${durationMinutes} minutes`
+          : schedulingMeta.durationLabel,
+    })
+  }
+
+  function handleDisconnectCalendly() {
+    patchSchedulingMeta({ linked: false, url: '', eventName: '' })
+    setSchedulingSettingsOpen(true)
+  }
+
+  async function addNativeSchedulingPage(result: NativeSchedulingSetupResult) {
+    addPage('scheduling', {
+      title: result.eventName,
+      description: buildSchedulingMeta({
+        provider: 'native',
+        durationLabel: result.durationLabel,
+        timezone: 'Europe/Paris',
+        eventName: result.eventName,
+        slug: result.slug,
+        meetingType: result.meetingType,
+        location: result.location,
+        locationType: result.locationType,
+        organizer: result.organizer,
+        organizerId: result.organizerId,
+        hosts: result.hosts,
+        linked: true,
+      }),
+    })
+    setSchedulerPickerOpen(false)
+    setNativeSetupOpen(false)
+    setNativeSchedulingTab('event')
+    const page = formRefPage()
+    if (!page?.questions.some((question) => isSchedulingSlotField(question))) {
+      try {
+        await addField({
+          label: 'Rendez-vous',
+          fieldType: 'TEXT',
+          required: true,
+          uiComponent: 'scheduling_page',
+          settings: { schedulingSlot: true },
+        })
+      } catch {
+        // Le champ créneau pourra être recréé au prochain enregistrement.
+      }
+    }
+  }
+
+  async function addCalendlySchedulingPage() {
+    addPage('scheduling', {
+      description: buildSchedulingMeta({
+        provider: 'calendly',
+        durationLabel: '30 minutes',
+        timezone: 'Europe/Paris',
+      }),
+    })
+    setSchedulerPickerOpen(false)
+    setSchedulingSettingsOpen(false)
+    const page = formRefPage()
+    if (!page?.questions.some((question) => isSchedulingSlotField(question))) {
+      try {
+        await addField({
+          label: 'Rendez-vous',
+          fieldType: 'TEXT',
+          required: true,
+          uiComponent: 'scheduling_page',
+          settings: { schedulingSlot: true },
+        })
+      } catch {
+        // Le champ créneau pourra être recréé au prochain enregistrement.
+      }
+    }
   }
 
   useEffect(() => {
@@ -307,31 +958,223 @@ export function FormEditPage() {
     }
   }, [])
 
-  async function handleInsertElement(element: CatalogElement) {
+  async function refreshGoogleCalendarConnection() {
+    try {
+      const status = await getGoogleCalendarStatus()
+      if (status.connected) {
+        patchSchedulingMeta({
+          calendarConnected: true,
+          calendarEmail: status.email ?? schedulingMeta.calendarEmail,
+        })
+      } else if (schedulingMeta.calendarConnected) {
+        patchSchedulingMeta({ calendarConnected: false })
+      }
+      return status
+    } catch {
+      return { configured: false, connected: false, email: null }
+    }
+  }
+
+  useEffect(() => {
+    if (!isNativeSchedulingPage) return
+    void refreshGoogleCalendarConnection().catch(() => undefined)
+  }, [isNativeSchedulingPage, activePage?.id])
+
+  useEffect(() => {
+    if (!isSchedulingPage) return
+    void refreshCalendlyConnection().catch(() => undefined)
+  }, [isSchedulingPage])
+
+  useEffect(() => {
+    if (!isPaymentPage) return
+    void refreshStripeConnection().catch(() => undefined)
+  }, [isPaymentPage, activePage?.id])
+
+  useEffect(() => {
+    prunedSchedulingSlotsRef.current = false
+  }, [form.id_form])
+
+  useEffect(() => {
+    if (!isFormReady || prunedSchedulingSlotsRef.current) return
+    const keep = new Set<number>()
+    for (const page of form.pages) {
+      if (page.type !== 'scheduling') continue
+      const slot = page.questions.find((question) => isSchedulingSlotField(question))
+      if (slot) keep.add(slot.id_question)
+    }
+    const extras = questions.filter(
+      (question) => isSchedulingSlotField(question) && !keep.has(question.id_question),
+    )
+    prunedSchedulingSlotsRef.current = true
+    if (extras.length === 0) return
+    void (async () => {
+      for (const extra of extras) {
+        try {
+          await deleteField(extra.id_question)
+        } catch {
+          // Le nettoyage peut être relancé au prochain chargement.
+        }
+      }
+    })()
+  }, [deleteField, form.pages, form.id_form, isFormReady, questions])
+
+  useEffect(() => {
+    if (!isFormReady || prunedSchedulingSlotsRef.current) return
+    const assigned = new Set<number>()
+    const schedulingCustomFieldIds: number[] = []
+    for (const page of form.pages) {
+      for (const question of page.questions) {
+        assigned.add(question.id_question)
+        if (page.type === 'scheduling' && !isSchedulingSlotField(question)) {
+          schedulingCustomFieldIds.push(question.id_question)
+        }
+      }
+    }
+    const orphanCustomIds = questions
+      .filter((question) => !assigned.has(question.id_question) && !isSchedulingSlotField(question))
+      .map((question) => question.id_question)
+    const toDelete = [...new Set([...schedulingCustomFieldIds, ...orphanCustomIds])]
+    if (toDelete.length === 0) return
+    void (async () => {
+      for (const fieldId of toDelete) {
+        try {
+          await deleteField(fieldId)
+        } catch {
+          // Le nettoyage peut être relancé au prochain chargement.
+        }
+      }
+    })()
+  }, [deleteField, form.pages, form.id_form, isFormReady, questions])
+
+  useEffect(() => {
+    if (!isNativeSchedulingPage) setNativeSchedulingTab('event')
+  }, [isNativeSchedulingPage, activePage?.id])
+
+  async function handleInsertElement(element: CatalogElement, atIndex?: number) {
     if (element.pageFeature === 'payment') {
-      addPage('payment')
+      requestPaymentPage()
+      return
+    }
+    if (element.pageFeature === 'login') {
+      requestLoginPage()
       return
     }
     if (element.pageFeature === 'scheduling') {
-      addPage('scheduling')
+      setSchedulerPickerOpen(true)
       return
     }
-    if (activePage?.type !== 'form' && activePage?.type !== 'review') {
-      const formPage = form.pages.find((page) => page.type === 'form')
-      if (formPage) setActivePageId(formPage.id)
+    if (element.pageFeature === 'progress') {
+      enableProgressBar()
+      return
     }
+
+    let page = activePage
+    const isNativeBookingPage =
+      page?.type === 'scheduling' && schedulingMeta.provider === 'native'
+    if (page?.type !== 'form' && !isNativeBookingPage) {
+      const formPage = form.pages.find((item) => item.type === 'form')
+      if (formPage) {
+        setActivePageId(formPage.id)
+        page = formPage
+      }
+    }
+    if (!page) return
+
+    // Briques déjà faites sur la page de Fin → mêmes EndingBlock + panneau paramètres.
+    if (isEndingSharedCatalogElement(element)) {
+      const block = createSharedEndingBlock(element)
+      const contentBlocks = normalizeContentBlocks([...(page.contentBlocks ?? []), block])
+      const currentOrder = normalizeCanvasOrder(
+        page.canvasOrder,
+        page.contentBlocks ?? [],
+        page.questions.map((q) => q.id_question),
+      )
+      const insertAt =
+        atIndex != null && Number.isFinite(atIndex)
+          ? Math.max(0, Math.min(atIndex, currentOrder.length))
+          : currentOrder.length
+      const canvasOrder: FormCanvasItem[] = [...currentOrder]
+      canvasOrder.splice(insertAt, 0, { kind: 'block', id: block.id })
+      updatePage(page.id, { contentBlocks, canvasOrder })
+      setFormContentBlockId(block.id)
+      setFormContentSettingsBlockId(null)
+      setSelectedFieldId(null)
+      setSettingsOpen(false)
+      setEndingSettingsBlockId(null)
+      scheduleCoverPersist()
+      return
+    }
+
     try {
-      await addCatalogElement({
+      const created = await addCatalogElement({
         label: element.defaultLabel,
         fieldType: element.fieldType,
-        required: false,
+        required: element.fieldType === 'CAPTCHA',
         options: element.defaultOptions,
         uiComponent: element.id,
-        placeholder: element.stub ? `Stub · ${element.label}` : null,
+        placeholder: buildCatalogPlaceholder(element),
+        settings: buildCatalogSettings(element),
       })
+      const latestPage = form.pages.find((item) => item.id === page!.id) ?? page
+      const currentOrder = normalizeCanvasOrder(
+        latestPage.canvasOrder,
+        latestPage.contentBlocks ?? [],
+        [
+          ...latestPage.questions.map((q) => q.id_question),
+          created.id_question,
+        ],
+      )
+      const withoutNew = currentOrder.filter(
+        (item) => !(item.kind === 'field' && item.id === created.id_question),
+      )
+      const insertAt =
+        atIndex != null && Number.isFinite(atIndex)
+          ? Math.max(0, Math.min(atIndex, withoutNew.length))
+          : withoutNew.length
+      withoutNew.splice(insertAt, 0, { kind: 'field', id: created.id_question })
+      updatePage(page.id, { canvasOrder: withoutNew })
+      if (atIndex != null && Number.isFinite(atIndex)) {
+        await moveFieldToIndex(created.id_question, Math.min(atIndex, questions.length))
+      }
+      setSelectedFieldId(created.id_question)
+      setFormContentBlockId(null)
+      setFormContentSettingsBlockId(null)
+      setSettingsOpen(false)
+      if (isNativeBookingPage) {
+        setNativeSchedulingTab('booking')
+      }
+      scheduleCoverPersist()
     } catch {
       // error surfaced via context
     }
+  }
+
+  function updateFormContentBlock(blockId: string, patch: Partial<EndingBlock>) {
+    const page = form.pages.find((item) => item.id === activePageId) ?? activePage
+    if (!page) return
+    const previous = normalizeContentBlocks(page.contentBlocks ?? [])
+    const contentBlocks = previous.map((block) =>
+      block.id === blockId ? { ...block, ...patch } : block,
+    )
+    // Évite de perdre html/css si le patch arrive pendant un re-render.
+    updatePage(page.id, { contentBlocks })
+    scheduleCoverPersist()
+  }
+
+  function deleteFormContentBlock(blockId: string) {
+    if (!activePage) return
+    const contentBlocks = normalizeContentBlocks(activePage.contentBlocks ?? []).filter(
+      (block) => block.id !== blockId,
+    )
+    const canvasOrder = normalizeCanvasOrder(
+      activePage.canvasOrder,
+      activePage.contentBlocks ?? [],
+      activePage.questions.map((q) => q.id_question),
+    ).filter((item) => !(item.kind === 'block' && item.id === blockId))
+    updatePage(activePage.id, { contentBlocks, canvasOrder })
+    if (formContentBlockId === blockId) setFormContentBlockId(null)
+    if (formContentSettingsBlockId === blockId) setFormContentSettingsBlockId(null)
+    scheduleCoverPersist()
   }
 
   useEffect(() => {
@@ -343,7 +1186,7 @@ export function FormEditPage() {
       next.delete('rename')
       changed = true
     }
-      if (next.get('agent') === '1') {
+    if (next.get('agent') === '1') {
       next.delete('agent')
       changed = true
       setLeftPanel('agent')
@@ -380,42 +1223,42 @@ export function FormEditPage() {
 
     window.setTimeout(() => {
       void (async () => {
-        const questions = buildQuestionsFromPrompt(text)
-        const cover = form.pages.find((page) => page.type === 'cover')
-        const page = form.pages.find((item) => item.type === 'form')
-        const nextPages = form.pages.map((item) => {
-          if (cover && item.id === cover.id) {
-            return {
-              ...item,
-              title: titleFromPrompt(text),
-              description: 'Formulaire généré avec l’aide de l’Agent IA',
-            }
+      const questions = buildQuestionsFromPrompt(text)
+      const cover = form.pages.find((page) => page.type === 'cover')
+      const page = form.pages.find((item) => item.type === 'form')
+      const nextPages = form.pages.map((item) => {
+        if (cover && item.id === cover.id) {
+          return {
+            ...item,
+            title: titleFromPrompt(text),
+            description: 'Formulaire généré avec l’aide de l’Agent IA',
           }
-          if (page && item.id === page.id) {
-            return { ...item, title: 'Questions', questions }
-          }
-          return item
-        })
+        }
+        if (page && item.id === page.id) {
+          return { ...item, title: 'Questions', questions }
+        }
+        return item
+      })
 
-        loadForm({
-          ...form,
-          title: titleFromPrompt(text),
-          prompt_ia: text,
-          pages: nextPages,
-        })
+      loadForm({
+        ...form,
+        title: titleFromPrompt(text),
+        prompt_ia: text,
+        pages: nextPages,
+      })
 
         try {
           await renameForm(titleFromPrompt(text))
           await saveQuestions(questions)
-          if (page) setActivePageId(page.id)
-          setChat((current) => [
-            ...current,
-            {
-              id: `a-${Date.now()}`,
-              role: 'assistant',
-              text: `J’ai ajouté ${questions.length} questions à votre formulaire. Vous pouvez les ajuster ou me demander d’autres modifications.`,
-            },
-          ])
+      if (page) setActivePageId(page.id)
+      setChat((current) => [
+        ...current,
+        {
+          id: `a-${Date.now()}`,
+          role: 'assistant',
+          text: `J’ai ajouté ${questions.length} questions à votre formulaire. Vous pouvez les ajuster ou me demander d’autres modifications.`,
+        },
+      ])
         } catch {
           setChat((current) => [
             ...current,
@@ -426,8 +1269,8 @@ export function FormEditPage() {
             },
           ])
         } finally {
-          setAgentBusy(false)
-          setAgentHighlighted(false)
+      setAgentBusy(false)
+      setAgentHighlighted(false)
         }
       })()
     }, 700)
@@ -487,366 +1330,800 @@ export function FormEditPage() {
           Enregistrement…
         </div>
       )}
-      <div className="flex h-[calc(100vh-57px)] min-h-[600px]">
-        <div className="flex w-64 shrink-0 flex-col border-r border-slate-200 bg-white">
-          <div className="flex gap-1 border-b border-slate-100 p-2">
-            <button
-              type="button"
-              onClick={() => setLeftPanel('elements')}
-              className={`flex-1 rounded-lg px-2 py-1.5 text-xs font-semibold ${
-                leftPanel === 'elements'
-                  ? 'bg-slate-900 text-white'
-                  : 'text-slate-600 hover:bg-slate-50'
-              }`}
-            >
-              {isCoverPage ? 'Paramètres' : 'Elements'}
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setLeftPanel('agent')
-                setAgentHighlighted(true)
+      <div className="flex h-[calc(100vh-64px)] min-h-0">
+        <div
+          className={`flex shrink-0 flex-col border-r border-slate-200 bg-white ${
+            leftPanel === 'theme'
+              ? 'w-72'
+              : isNativeSchedulingPage
+                ? nativeSchedulingTab === 'booking'
+                  ? 'w-80'
+                  : 'w-[340px]'
+                : leftPanel === 'elements'
+                  ? 'w-80'
+                  : 'w-64'
+          }`}
+        >
+          {leftPanel === 'theme' ? (
+            <ThemePickerPanel
+              currentThemeId={form.themeId}
+              onSelect={(themeId) => {
+                setTheme(themeId)
+                setBackgroundImage(null)
               }}
-              className={`flex-1 rounded-lg px-2 py-1.5 text-xs font-semibold ${
-                leftPanel === 'agent'
-                  ? 'bg-violet-600 text-white'
-                  : 'text-slate-600 hover:bg-slate-50'
-              }`}
-            >
-              Agent AI
-            </button>
-          </div>
-          {leftPanel === 'elements' ? (
+              onApplyAiTheme={(imageUrl) => {
+                setBackgroundImage(imageUrl)
+                setTheme('dark')
+              }}
+              onClose={() => setLeftPanel('elements')}
+            />
+          ) : leftPanel === 'elements' ? (
             <div className="min-h-0 flex-1 overflow-hidden">
               {isCoverPage && activePage ? (
                 <CoverSettingsPanel
                   page={activePage}
-                  questions={questions}
                   calculations={form.calculations}
                   onChange={handleCoverSettingsChange}
+                />
+              ) : isEndingPage && activePage ? (
+                <EndingSidebar
+                  endingConfig={endingConfig}
+                  setEndingConfig={handleEndingConfigChange}
+                  onAddBlock={(elementId) => {
+                    const endingElement = ENDING_ELEMENT_CATALOG.find((item) => item.id === elementId)
+                    if (endingElement) handleAddEndingElement(endingElement)
+                  }}
+                  currentFormId={formId}
+                />
+              ) : isLoginPage && activePage ? (
+                <LoginSettingsPanel
+                  config={loginConfig}
+                  formId={formId}
+                  workspaceId={activeWorkspaceId}
+                  onChange={(patch) => {
+                    updatePage(activePage.id, {
+                      loginConfig: { ...loginConfig, ...patch },
+                    })
+                    scheduleCoverPersist()
+                  }}
+                />
+              ) : isPaymentPage && activePage ? (
+                <PaymentSettingsPanel
+                  config={paymentConfig}
+                  onChange={(patch) => {
+                    const next = { ...paymentConfig, ...patch }
+                    updatePage(activePage.id, {
+                      paymentConfig: next,
+                      title: next.productName.trim() || 'Paiement',
+                      navLabel: next.productName.trim() || 'Paiement',
+                    })
+                    scheduleCoverPersist()
+                  }}
+                  onEditProduct={() => setPaymentProductEditOpen(true)}
+                  stripeConnected={stripeConnected}
+                  stripeEmail={stripeEmail}
+                  onConnectStripe={() => {
+                    void handleConnectStripe()
+                  }}
+                  onDisconnectStripe={
+                    stripeConnectEnabled
+                      ? () => {
+                          void handleDisconnectStripe()
+                        }
+                      : undefined
+                  }
+                  onGoToEnding={() => {
+                    const ending =
+                      form.pages.find((page) => page.type === 'ending') ?? null
+                    if (ending) {
+                      setActivePageId(ending.id)
+                      setLeftPanel('elements')
+                    } else {
+                      showFieldTypeToast('Ajoutez d’abord une page de fin')
+                    }
+                  }}
+                />
+              ) : isReviewPage && activePage ? (
+                <EndingSidebar
+                  endingConfig={normalizeEndingConfig({
+                    type: 'page',
+                    confetti: false,
+                    hideMainBlock: true,
+                    blocks: normalizeContentBlocks(activePage.contentBlocks),
+                  })}
+                  setEndingConfig={(next: EndingConfig) => {
+                    updatePage(activePage.id, {
+                      contentBlocks: normalizeContentBlocks(next.blocks),
+                    })
+                    scheduleCoverPersist()
+                  }}
+                  onAddBlock={(elementId) => {
+                    const endingElement = ENDING_ELEMENT_CATALOG.find((item) => item.id === elementId)
+                    if (!endingElement) return
+                    if (
+                      endingElement.id === 'payment_page' ||
+                      endingElement.id === 'login_page' ||
+                      endingElement.id === 'scheduling_page'
+                    ) {
+                      handleAddEndingElement(endingElement)
+                      return
+                    }
+                    const block = createEndingBlock(endingElement.id, { label: endingElement.label })
+                    const contentBlocks = normalizeContentBlocks([
+                      ...(activePage.contentBlocks ?? []),
+                      block,
+                    ])
+                    updatePage(activePage.id, { contentBlocks })
+                    scheduleCoverPersist()
+                  }}
+                  currentFormId={formId}
+                />
+              ) : isNativeSchedulingPage && activePage ? (
+                <NativeSchedulingSettingsPanel
+                  docked
+                  formId={form.id_form}
+                  meta={schedulingMeta}
+                  organizerLabel={nativeOrganizerLabel}
+                  calendarEmail={
+                    schedulingMeta.calendarConnected
+                      ? schedulingMeta.calendarEmail || user?.email || mockUser.email
+                      : undefined
+                  }
+                  onChange={(patch) => patchSchedulingMeta(patch)}
+                  onOpenSchedulingSettings={(tab) => {
+                    setNativeSettingsTab(tab)
+                    setNativeSettingsOpen(true)
+                  }}
+                  activeTab={nativeSchedulingTab}
+                  onTabChange={setNativeSchedulingTab}
+                  onInsertBookingField={(element) => void handleInsertElement(element)}
+                  prefillOptions={form.pages
+                    .filter((page) => page.id !== activePage.id)
+                    .flatMap((page) => page.questions)
+                    .filter((question) => !isSchedulingSlotField(question))
+                    .map((question) => ({
+                      id: String(question.id_question),
+                      label: question.texte_question,
+                    }))}
                 />
               ) : (
                 <ElementsPanel onInsert={(element) => void handleInsertElement(element)} />
               )}
             </div>
           ) : (
-            <aside
+        <aside
               className={`flex min-h-0 flex-1 flex-col ${
                 agentHighlighted ? 'ring-2 ring-inset ring-violet-200' : ''
-              }`}
-            >
-              <div className="flex items-center justify-between border-b border-slate-100 px-4 py-3">
-                <div>
-                  <p className="text-sm font-semibold text-slate-900">Agent</p>
-                  <p className="text-xs text-slate-500">Nouveau chat ▾</p>
-                </div>
-              </div>
+          }`}
+        >
+          <div className="flex items-center justify-between border-b border-slate-100 px-4 py-3">
+            <div>
+              <p className="text-sm font-semibold text-slate-900">Agent</p>
+              <p className="text-xs text-slate-500">Nouveau chat ▾</p>
+            </div>
+                <button
+                  type="button"
+                  onClick={() => setLeftPanel('elements')}
+                  className="rounded-lg px-2 py-1 text-xs font-medium text-slate-500 hover:bg-slate-50 hover:text-slate-800"
+                  aria-label="Fermer l’agent"
+                  title="Fermer"
+                >
+                  Fermer
+                </button>
+          </div>
 
-              <div className="flex flex-1 flex-col overflow-y-auto px-4 py-4">
-                {chat.length === 0 ? (
-                  <div className="flex flex-1 flex-col items-center justify-center px-2 text-center">
-                    <div className="mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-violet-50 text-2xl">
-                      ✨
-                    </div>
-                    <p className="text-base font-semibold text-slate-900">
+          <div className="flex flex-1 flex-col overflow-y-auto px-4 py-4">
+            {chat.length === 0 ? (
+              <div className="flex flex-1 flex-col items-center justify-center px-2 text-center">
+                <div className="mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-violet-50 text-2xl">
+                  ✨
+                </div>
+                <p className="text-base font-semibold text-slate-900">
                       Bonjour {mockUser.firstName}, comment puis-je vous aider avec votre
                       formulaire ?
-                    </p>
-                    <p className="mt-2 text-sm text-slate-500">
+                </p>
+                <p className="mt-2 text-sm text-slate-500">
                       Demandez à l&apos;agent de modifier les champs, la logique et la
                       validation.
-                    </p>
-                  </div>
-                ) : (
-                  <div className="space-y-3">
-                    {chat.map((message) => (
-                      <div
-                        key={message.id}
-                        className={`rounded-xl px-3 py-2 text-sm ${
-                          message.role === 'user'
-                            ? 'ml-6 bg-[#2563eb] text-white'
-                            : 'mr-6 border border-slate-200 bg-slate-50 text-slate-800'
-                        }`}
-                      >
-                        {message.text}
-                      </div>
-                    ))}
-                    {agentBusy ? (
-                      <p className="text-xs font-medium text-violet-600">L’agent réfléchit…</p>
-                    ) : null}
-                  </div>
-                )}
+                </p>
               </div>
+            ) : (
+              <div className="space-y-3">
+                {chat.map((message) => (
+                  <div
+                    key={message.id}
+                    className={`rounded-xl px-3 py-2 text-sm ${
+                      message.role === 'user'
+                        ? 'ml-6 bg-[#2563eb] text-white'
+                        : 'mr-6 border border-slate-200 bg-slate-50 text-slate-800'
+                    }`}
+                  >
+                    {message.text}
+                  </div>
+                ))}
+                {agentBusy ? (
+                  <p className="text-xs font-medium text-violet-600">L’agent réfléchit…</p>
+                ) : null}
+              </div>
+            )}
+          </div>
 
-              <div className="border-t border-slate-100 p-4">
-                <div
-                  className={`rounded-xl border p-2 ${
+          <div className="border-t border-slate-100 p-4">
+            <div
+              className={`rounded-xl border p-2 ${
                     agentHighlighted
                       ? 'border-violet-300 ring-2 ring-violet-100'
                       : 'border-slate-200'
-                  }`}
-                >
-                  <textarea
-                    ref={agentInputRef}
-                    value={agentMessage}
-                    onChange={(event) => setAgentMessage(event.target.value)}
-                    onKeyDown={(event) => {
-                      if (event.key === 'Enter' && !event.shiftKey) {
-                        event.preventDefault()
-                        sendAgentMessage()
-                      }
-                    }}
-                    rows={2}
-                    placeholder="Demandez à l'agent de vous aider..."
-                    className="w-full resize-none border-0 text-sm outline-none placeholder:text-slate-400"
-                  />
-                  <div className="flex items-center justify-between px-1 pb-1">
-                    <button type="button" className="text-slate-400" aria-label="Joindre">
-                      +
-                    </button>
-                    <button
-                      type="button"
-                      disabled={!agentMessage.trim() || agentBusy}
-                      onClick={() => sendAgentMessage()}
-                      className={`rounded-lg px-3 py-1.5 text-xs font-semibold text-white ${
-                        agentMessage.trim() && !agentBusy
-                          ? 'bg-[#2563eb] hover:bg-blue-700'
-                          : 'cursor-not-allowed bg-slate-300'
-                      }`}
-                    >
-                      Envoyer
-                    </button>
-                  </div>
-                </div>
-                <p className="mt-3 text-[11px] font-semibold uppercase tracking-wide text-slate-400">
-                  Suggestions
-                </p>
+              }`}
+            >
+              <textarea
+                ref={agentInputRef}
+                value={agentMessage}
+                onChange={(event) => setAgentMessage(event.target.value)}
+                onKeyDown={(event) => {
+                  if (event.key === 'Enter' && !event.shiftKey) {
+                    event.preventDefault()
+                    sendAgentMessage()
+                  }
+                }}
+                rows={2}
+                placeholder="Demandez à l'agent de vous aider..."
+                className="w-full resize-none border-0 text-sm outline-none placeholder:text-slate-400"
+              />
+              <div className="flex items-center justify-between px-1 pb-1">
+                <button type="button" className="text-slate-400" aria-label="Joindre">
+                  +
+                </button>
                 <button
                   type="button"
-                  onClick={() =>
+                  disabled={!agentMessage.trim() || agentBusy}
+                  onClick={() => sendAgentMessage()}
+                  className={`rounded-lg px-3 py-1.5 text-xs font-semibold text-white ${
+                    agentMessage.trim() && !agentBusy
+                      ? 'bg-[#2563eb] hover:bg-blue-700'
+                      : 'cursor-not-allowed bg-slate-300'
+                  }`}
+                >
+                  Envoyer
+                </button>
+              </div>
+            </div>
+            <p className="mt-3 text-[11px] font-semibold uppercase tracking-wide text-slate-400">
+              Suggestions
+            </p>
+            <button
+              type="button"
+              onClick={() =>
                     sendAgentMessage(
                       'Créer un formulaire de satisfaction client avec note et commentaires',
                     )
-                  }
-                  className="mt-2 w-full rounded-lg border border-slate-200 px-3 py-2 text-left text-sm text-slate-700 hover:bg-slate-50"
-                >
-                  Créer un formulaire de satisfaction
-                </button>
-                <button
-                  type="button"
-                  onClick={() => navigate('/dashboard/forms/new/import/pdf')}
-                  className="mt-2 w-full rounded-lg border border-slate-200 px-3 py-2 text-left text-sm text-slate-700 hover:bg-slate-50"
-                >
-                  Importer un PDF comme formulaire
-                </button>
-              </div>
-            </aside>
+              }
+              className="mt-2 w-full rounded-lg border border-slate-200 px-3 py-2 text-left text-sm text-slate-700 hover:bg-slate-50"
+            >
+              Créer un formulaire de satisfaction
+            </button>
+            <button
+              type="button"
+              onClick={() => navigate('/dashboard/forms/new/import/pdf')}
+              className="mt-2 w-full rounded-lg border border-slate-200 px-3 py-2 text-left text-sm text-slate-700 hover:bg-slate-50"
+            >
+              Importer un PDF comme formulaire
+            </button>
+          </div>
+        </aside>
           )}
         </div>
 
-        <section className="relative flex min-w-0 flex-1 flex-col">
-          <div className="absolute left-4 top-4 z-10">
+        <section className="relative flex min-h-0 min-w-0 flex-1 flex-col">
+          {/* Workspace canvas parent — fond gris Fillout */}
+          <div className="flex min-h-0 flex-1 items-center justify-center overflow-hidden bg-slate-100 p-6">
+            {/* Form preview frame — fenêtre flottante */}
+            <div
+              className={`relative h-full max-h-[800px] w-full max-w-[1200px] overflow-hidden rounded-2xl shadow-2xl ${
+                dropActive && !isEndingPage ? 'ring-2' : ''
+              }`}
+              style={{
+                backgroundColor: theme.canvasBg,
+                color: theme.textColor,
+                ...(dropActive && !isEndingPage
+                  ? ({ boxShadow: `0 0 0 2px ${theme.buttonBg}` } as const)
+                  : null),
+              }}
+              onDragOver={(event) => {
+                if (isEndingPage) {
+                  event.preventDefault()
+                  event.stopPropagation()
+                  event.dataTransfer.dropEffect = 'copy'
+                  return
+                }
+                if (
+                  event.dataTransfer.types.includes(CATALOG_MIME) ||
+                  event.dataTransfer.types.includes(ENDING_ELEMENT_MIME)
+                ) {
+                  event.preventDefault()
+                  setDropActive(true)
+                }
+              }}
+              onDragEnter={(event) => {
+                if (!isEndingPage) return
+                event.preventDefault()
+                event.stopPropagation()
+              }}
+              onDragLeave={() => {
+                if (!isEndingPage) setDropActive(false)
+              }}
+              onDrop={(event) => {
+                if (isEndingPage) {
+                  event.preventDefault()
+                  event.stopPropagation()
+                  const elementType = (
+                    event.dataTransfer.getData('text/plain') ||
+                    event.dataTransfer.getData(ENDING_ELEMENT_MIME)
+                  ).trim()
+                  if (!elementType || elementType.startsWith('block:')) return
+                  const endingElement = ENDING_ELEMENT_CATALOG.find((item) => item.id === elementType)
+                  if (endingElement) handleAddEndingElement(endingElement)
+                  return
+                }
+                event.preventDefault()
+                setDropActive(false)
+                const endingElementId = event.dataTransfer.getData(ENDING_ELEMENT_MIME)
+                if (endingElementId) {
+                  const endingElement = ENDING_ELEMENT_CATALOG.find(
+                    (item) => item.id === endingElementId,
+                  )
+                  if (endingElement) handleAddEndingElement(endingElement)
+                  return
+                }
+                const elementId = event.dataTransfer.getData(CATALOG_MIME)
+                const element = ELEMENT_CATALOG.find((item) => item.id === elementId)
+                if (element) void handleInsertElement(element)
+              }}
+            >
+              <div className="absolute left-4 top-4 z-20 flex w-[7.75rem] flex-col gap-2">
             <button
               type="button"
-              className="rounded-lg border border-white/20 bg-white/90 px-3 py-1.5 text-sm font-medium text-slate-700 shadow-sm backdrop-blur"
+                  onClick={() => {
+                    if (leftPanel === 'theme') {
+                      setLeftPanel('elements')
+                      return
+                    }
+                    setLeftPanel('theme')
+                  }}
+                  className={`inline-flex w-full items-center justify-center gap-2 rounded-full border px-3.5 py-2 text-sm font-medium shadow-md transition-colors ${
+                    leftPanel === 'theme'
+                      ? 'border-[#2563eb] bg-white text-[#2563eb]'
+                      : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+                  }`}
+                  aria-pressed={leftPanel === 'theme'}
+                  title={leftPanel === 'theme' ? 'Fermer les thèmes' : 'Ouvrir les thèmes'}
             >
               🎨 Thème
             </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (leftPanel === 'agent') {
+                      setLeftPanel('elements')
+                      return
+                    }
+                    setLeftPanel('agent')
+                    setAgentHighlighted(true)
+                  }}
+                  className={`inline-flex w-full items-center justify-center gap-2 rounded-full border px-3.5 py-2 text-sm font-medium shadow-md transition-colors ${
+                    leftPanel === 'agent'
+                      ? 'border-[#2563eb] bg-white text-[#2563eb]'
+                      : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+                  }`}
+                  title={
+                    leftPanel === 'agent' ? 'Fermer l’agent de formulaire' : 'Ouvrir l’agent de formulaire'
+                  }
+                  aria-label="Agent IA"
+                  aria-pressed={leftPanel === 'agent'}
+                >
+                  <Bot size={16} className="text-[#2563eb]" />
+                  Agent IA
+                </button>
           </div>
 
-          <div
-            className={`relative flex flex-1 overflow-hidden ${
-              dropActive ? 'ring-2 ring-inset ring-[#2563eb]' : ''
-            }`}
-            style={{ backgroundColor: theme.canvasBg, color: theme.textColor }}
-            onDragOver={(event) => {
-              if (event.dataTransfer.types.includes(CATALOG_MIME)) {
-                event.preventDefault()
-                setDropActive(true)
-              }
-            }}
-            onDragLeave={() => setDropActive(false)}
-            onDrop={(event) => {
-              event.preventDefault()
-              setDropActive(false)
-              const elementId = event.dataTransfer.getData(CATALOG_MIME)
-              const element = ELEMENT_CATALOG.find((item) => item.id === elementId)
-              if (element) void handleInsertElement(element)
-            }}
-          >
-            {form.backgroundImage && (
+              {form.backgroundImage && !isCoverPage ? (
               <div
                 className="absolute inset-y-0 right-0 hidden w-1/2 bg-cover bg-center md:block"
                 style={{ backgroundImage: `url(${form.backgroundImage})` }}
                 aria-hidden="true"
               />
-            )}
-            <div
-              className={`relative z-10 flex flex-1 items-center justify-center overflow-auto ${
-                isCoverPage &&
-                (activePage?.customCoverLayout === 'split-left' ||
-                  activePage?.customCoverLayout === 'split-right')
-                  ? 'p-0'
-                  : 'p-8'
-              } ${form.backgroundImage ? 'md:w-1/2 md:flex-none' : ''}`}
+              ) : null}
+
+              <div
+                className={`relative z-10 flex h-full w-full overflow-auto ${
+                  isCoverPage
+                    ? activePage?.customCoverLayout === 'centered' || !activePage?.customCoverLayout
+                      ? 'items-center justify-center'
+                      : 'items-stretch'
+                    : 'items-center justify-center p-8'
+                } ${form.backgroundImage && !isCoverPage ? 'md:w-1/2 md:flex-none' : ''}`}
               style={{
-                backgroundColor: form.backgroundImage ? theme.canvasBg : undefined,
-              }}
-            >
-            {activePage?.type === 'ending' ? (
-              <div className="max-w-md text-center">
-                <div
-                  className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-full text-2xl text-white"
-                  style={{ backgroundColor: theme.buttonBg }}
-                >
-                  ✓
-                </div>
-                <input
-                  value={activePage.title}
-                  onChange={(event) => updatePage(activePage.id, { title: event.target.value })}
-                  className="w-full bg-transparent text-center text-3xl font-semibold outline-none"
-                  style={{ color: theme.textColor }}
-                />
-                <textarea
-                  value={activePage.description ?? ''}
-                  onChange={(event) => updatePage(activePage.id, { description: event.target.value })}
-                  rows={2}
-                  className="mt-3 w-full resize-none bg-transparent text-center text-sm outline-none"
-                  style={{ color: theme.mutedColor }}
-                />
-                <button
-                  type="button"
-                  className="mt-6 rounded-lg px-4 py-2.5 text-sm font-semibold"
-                  style={{ backgroundColor: theme.buttonBg, color: theme.buttonText }}
-                >
-                  Créer le vôtre avec AgenticForms
-                </button>
+                  backgroundColor:
+                    form.backgroundImage && !isCoverPage ? theme.canvasBg : undefined,
+                }}
+                onDragOver={
+                  isEndingPage
+                    ? (event) => {
+                        event.preventDefault()
+                        event.stopPropagation()
+                        event.dataTransfer.dropEffect = 'copy'
+                      }
+                    : undefined
+                }
+                onDragEnter={
+                  isEndingPage
+                    ? (event) => {
+                        event.preventDefault()
+                        event.stopPropagation()
+                      }
+                    : undefined
+                }
+                onDrop={
+                  isEndingPage
+                    ? (event) => {
+                        event.preventDefault()
+                        event.stopPropagation()
+                        const elementType = (
+                          event.dataTransfer.getData('text/plain') ||
+                          event.dataTransfer.getData(ENDING_ELEMENT_MIME)
+                        ).trim()
+                        if (!elementType || elementType.startsWith('block:')) return
+                        const endingElement = ENDING_ELEMENT_CATALOG.find(
+                          (item) => item.id === elementType,
+                        )
+                        if (endingElement) handleAddEndingElement(endingElement)
+                      }
+                    : undefined
+                }
+              >
+                {form.progressBar?.enabled && !isCoverPage ? (
+                  <div className="pointer-events-auto absolute top-0 right-0 left-0 z-20 px-4 pt-3">
+                    <div className="mx-auto max-w-2xl">
+                      <FormProgressBarView
+                        config={form.progressBar}
+                        currentStepId={activePage?.progressStepId}
+                        editable
+                        onEdit={() => {
+                          setProgressSettingsOpen(true)
+                          setEndingSettingsBlockId(null)
+                          setSettingsOpen(false)
+                          setSelectedFieldId(null)
+                        }}
+                      />
               </div>
+                  </div>
+                ) : null}
+                {activePage?.type === 'ending' ? (
+                  <EndingCanvas
+                    page={activePage}
+                    endingConfig={endingConfig}
+                    theme={theme}
+                    questions={questions}
+                    pages={form.pages}
+                    calculations={form.calculations}
+                    settingsBlockId={endingSettingsBlockId}
+                    onChangePage={(patch) => {
+                      updatePage(activePage.id, patch)
+                      scheduleCoverPersist()
+                    }}
+                    onChangeConfig={(next) => {
+                      handleEndingConfigChange(next)
+                      if (
+                        endingSettingsBlockId &&
+                        endingSettingsBlockId !== ENDING_MAIN_BLOCK_ID &&
+                        !(next.blocks ?? []).some((block) => block.id === endingSettingsBlockId)
+                      ) {
+                        setEndingSettingsBlockId(null)
+                      }
+                    }}
+                    onOpenSettings={(blockId) => {
+                      setEndingSettingsBlockId(blockId)
+                      setSettingsOpen(false)
+                      setSelectedFieldId(null)
+                      setFormContentBlockId(null)
+                      setFormContentSettingsBlockId(null)
+                      setProgressSettingsOpen(false)
+                    }}
+                    onCloseSettings={() => setEndingSettingsBlockId(null)}
+                    onAddBlock={(elementType) => {
+                      const endingElement = ENDING_ELEMENT_CATALOG.find(
+                        (item) => item.id === elementType,
+                      )
+                      if (endingElement) handleAddEndingElement(endingElement)
+                    }}
+                  />
             ) : activePage?.type === 'scheduling' ? (
               <SchedulingEditorView
-                meetingTitle={form.title}
-                durationLabel={parseSchedulingMeta(activePage.description).durationLabel}
-                timezone={parseSchedulingMeta(activePage.description).timezone}
-                onTimezoneChange={(value) => {
-                  const current = activePage.description ?? ''
-                  const durationMatch = current.match(/duration=([^|]+)/)
-                  const linkMatch = current.match(/link=([^|]+)/)
-                  const locationMatch = current.match(/location=([^|]+)/)
-                  const durationLabel =
-                    durationMatch?.[1] ?? parseSchedulingMeta(current).durationLabel
-                  const parts = [`duration=${durationLabel}`, `tz=${value}`]
-                  if (linkMatch?.[1]) parts.push(`link=${linkMatch[1]}`)
-                  if (locationMatch?.[1]) parts.push(`location=${locationMatch[1]}`)
-                  updatePage(activePage.id, { description: parts.join('|') })
-                }}
+                    meta={schedulingMeta}
+                    fieldConnected={schedulingMeta.linked}
+                    organizerLabel={nativeOrganizerLabel}
+                    onTimezoneChange={(value) => patchSchedulingMeta({ timezone: value })}
+                    onOpenSettings={() => {
+                      if (schedulingMeta.provider !== 'native') {
+                        setSchedulingSettingsOpen(true)
+                      }
+                    }}
+                    nativeViewMode={nativeSchedulingTab}
+                    nativeBookingFields={nativeBookingFields}
+                    nativeSelectedFieldId={selectedFieldId}
+                    onNativeSelectField={(fieldId) => {
+                      setSelectedFieldId(fieldId)
+                      setSettingsOpen(true)
+                    }}
+                    onNativeEnterBooking={() => setNativeSchedulingTab('booking')}
+                    onNativeEnterEvent={() => setNativeSchedulingTab('event')}
               />
             ) : activePage?.type === 'cover' ? (
-              <CoverCanvas
-                page={activePage}
-                theme={theme}
-                onTitleChange={(title) => {
-                  updatePage(activePage.id, { title })
-                  if (activePage.id === primaryCoverId) setFormTitle(title)
-                }}
-                onTitleBlur={() => {
-                  if (activePage.id === primaryCoverId) {
-                    if (form.title.trim()) {
-                      void renameForm(form.title).catch(() => undefined)
+                  <CoverCanvas
+                    page={activePage}
+                    theme={theme}
+                    questions={questions}
+                    calculations={form.calculations ?? []}
+                    onTitleChange={(title) => {
+                      updatePage(activePage.id, { title })
+                    }}
+                    onTitleBlur={() => {
+                      void persistPages().catch(() => undefined)
+                    }}
+                    onDescriptionChange={(description) =>
+                      updatePage(activePage.id, { description })
                     }
-                    return
-                  }
-                  void persistPages().catch(() => undefined)
-                }}
-                onDescriptionChange={(description) =>
-                  updatePage(activePage.id, { description })
-                }
-                onDescriptionBlur={() => {
-                  const raw = activePage.description ?? ''
-                  const normalized =
-                    raw.trim() === '' ||
-                    raw.trim() === 'Description (optionnel)' ||
-                    raw.trim() === 'Description (optional)'
-                      ? null
-                      : raw.trim()
-                  if (activePage.id === primaryCoverId) {
-                    void updateDescription(normalized).catch(() => undefined)
-                  } else {
-                    void persistPages().catch(() => undefined)
-                  }
-                }}
-              />
-            ) : showsCentralFields ? (
-              <div className="w-full max-w-lg text-left">
-                {activePage?.type !== 'form' && (() => {
-                  const hint = activePage ? secondaryPageHint(activePage.type) : null
-                  return hint ? (
-                    <div
-                      className="mb-5 rounded-xl border px-4 py-3 text-center"
-                      style={{ borderColor: theme.inputBorder, backgroundColor: theme.inputBg }}
-                    >
-                      <p className="text-xs font-semibold uppercase tracking-wide" style={{ color: theme.mutedColor }}>
-                        {hint.title}
-                      </p>
-                      <p className="mt-1 text-sm" style={{ color: theme.textColor }}>
-                        {hint.body}
-                      </p>
-                    </div>
-                  ) : null
-                })()}
-                {activePage?.type === 'form' && (
-                  <input
-                    value={activePage.title}
-                    onChange={(event) => updatePage(activePage.id, { title: event.target.value })}
-                    className="mb-6 w-full bg-transparent text-center text-2xl font-semibold outline-none"
-                    style={{ color: theme.textColor }}
+                    onDescriptionBlur={() => {
+                      const raw = activePage.description ?? ''
+                      const normalized =
+                        raw.trim() === '' ||
+                        raw.trim() === 'Description (optionnel)' ||
+                        raw.trim() === 'Description (optional)'
+                          ? null
+                          : raw.trim()
+                      if (activePage.id === primaryCoverId) {
+                        void updateDescription(normalized).catch(() => undefined)
+                      } else {
+                        void persistPages().catch(() => undefined)
+                      }
+                    }}
                   />
-                )}
-                {activePage?.type === 'review' && (
-                  <h2
-                    className="mb-4 text-center text-xl font-semibold"
-                    style={{ color: theme.textColor }}
-                  >
-                    Vérifiez vos réponses
-                  </h2>
-                )}
-                {activePage?.type === 'payment' && (
-                  <h2
-                    className="mb-4 text-center text-xl font-semibold"
-                    style={{ color: theme.textColor }}
-                  >
-                    Paiement
-                  </h2>
-                )}
-                {activePage?.type === 'login' && (
-                  <h2
-                    className="mb-4 text-center text-xl font-semibold"
-                    style={{ color: theme.textColor }}
-                  >
-                    Connexion
-                  </h2>
-                )}
-                <FormFieldsEditor
-                  readOnly={activePage?.type !== 'form'}
-                  emptyHint={
-                    activePage?.type === 'form'
-                      ? undefined
-                      : 'Aucun champ à prévisualiser — ajoutez des questions sur la page Formulaire.'
-                  }
-                  textColor={theme.textColor}
-                  mutedColor={theme.mutedColor}
-                  inputBg={theme.inputBg}
-                  inputBorder={theme.inputBorder}
-                  selectedFieldId={selectedFieldId}
-                  onSelectField={(id) => {
-                    setSelectedFieldId(id)
-                    if (id != null) setSettingsOpen(true)
-                  }}
-                  onOpenSettings={(id) => {
-                    setSelectedFieldId(id)
-                    setSettingsOpen((open) => (selectedFieldId === id ? !open : true))
-                  }}
-                  settingsOpen={settingsOpen && selectedFieldId != null}
-                />
+                ) : isReviewPage && activePage ? (
+                  <ReviewCanvas
+                    contentBlocks={normalizeContentBlocks(activePage.contentBlocks)}
+                    rows={reviewRows}
+                    config={reviewConfig}
+                    theme={theme}
+                    questions={questions}
+                    pages={form.pages}
+                    calculations={form.calculations}
+                    selected={
+                      reviewSelected ??
+                      (formContentBlockId
+                        ? { kind: 'block', id: formContentBlockId }
+                        : null)
+                    }
+                    settingsSelection={
+                      reviewSettingsPart === 'summary'
+                        ? { kind: 'summary' }
+                        : reviewSettingsPart === 'button'
+                          ? { kind: 'button' }
+                          : formContentSettingsBlockId
+                            ? { kind: 'block', id: formContentSettingsBlockId }
+                            : null
+                    }
+                    onSelect={(selection) => {
+                      setReviewSelected(selection)
+                      setSelectedFieldId(null)
+                      setSettingsOpen(false)
+                      setEndingSettingsBlockId(null)
+                      setProgressSettingsOpen(false)
+                      if (selection?.kind === 'block') {
+                        setFormContentBlockId(selection.id)
+                        setFormContentSettingsBlockId(selection.id)
+                        setReviewSettingsPart(null)
+                      } else if (selection?.kind === 'summary') {
+                        setFormContentBlockId(null)
+                        setFormContentSettingsBlockId(null)
+                        setReviewSettingsPart('summary')
+                      } else if (selection?.kind === 'button') {
+                        setFormContentBlockId(null)
+                        setFormContentSettingsBlockId(null)
+                        setReviewSettingsPart('button')
+                      } else {
+                        setFormContentBlockId(null)
+                        setFormContentSettingsBlockId(null)
+                        setReviewSettingsPart(null)
+                      }
+                    }}
+                    onOpenSettings={(selection) => {
+                      setReviewSelected(selection)
+                      if (selection.kind === 'summary') {
+                        setReviewSettingsPart('summary')
+                        setFormContentBlockId(null)
+                        setFormContentSettingsBlockId(null)
+                      } else if (selection.kind === 'button') {
+                        setReviewSettingsPart('button')
+                        setFormContentBlockId(null)
+                        setFormContentSettingsBlockId(null)
+                      } else {
+                        setReviewSettingsPart(null)
+                        setFormContentBlockId(selection.id)
+                        setFormContentSettingsBlockId(selection.id)
+                      }
+                      setSelectedFieldId(null)
+                      setSettingsOpen(false)
+                      setEndingSettingsBlockId(null)
+                      setProgressSettingsOpen(false)
+                    }}
+                    onUpdateBlock={updateFormContentBlock}
+                    onDuplicateBlock={(blockId) => {
+                      const source = normalizeContentBlocks(activePage.contentBlocks).find(
+                        (block) => block.id === blockId,
+                      )
+                      if (!source) return
+                      const copy = createEndingBlock(source.type, {
+                        label: source.label,
+                        text: source.text,
+                        description: source.description,
+                        url: source.url,
+                        alignment: source.alignment,
+                        level: source.level,
+                        src: source.src,
+                        alt: source.alt,
+                        html: source.html,
+                        css: source.css,
+                        allowScripts: source.allowScripts,
+                        renderInIframe: source.renderInIframe,
+                        buttonText: source.buttonText,
+                        buttonColor: source.buttonColor,
+                        openInNewTab: source.openInNewTab,
+                        borderStyle: source.borderStyle,
+                        alertType: source.alertType,
+                        halfWidth: source.halfWidth,
+                        maxHeight: source.maxHeight,
+                        socialLinks: source.socialLinks,
+                        iconStyle: source.iconStyle,
+                      })
+                      const blocks = normalizeContentBlocks(activePage.contentBlocks)
+                      const index = blocks.findIndex((block) => block.id === blockId)
+                      const next = [...blocks]
+                      next.splice(index < 0 ? next.length : index + 1, 0, copy)
+                      updatePage(activePage.id, { contentBlocks: next })
+                      setFormContentBlockId(copy.id)
+                      setReviewSelected({ kind: 'block', id: copy.id })
+                      scheduleCoverPersist()
+                    }}
+                    onDeleteBlock={(blockId) => {
+                      deleteFormContentBlock(blockId)
+                      if (formContentBlockId === blockId) setFormContentBlockId(null)
+                      if (formContentSettingsBlockId === blockId) {
+                        setFormContentSettingsBlockId(null)
+                      }
+                      if (reviewSelected?.kind === 'block' && reviewSelected.id === blockId) {
+                        setReviewSelected(null)
+                      }
+                    }}
+                  />
+                ) : isLoginPage && activePage ? (
+                  <LoginCanvas
+                    config={loginConfig}
+                    theme={theme}
+                    editorMode
+                    onTitleChange={(title) => {
+                      updatePage(activePage.id, {
+                        loginConfig: { ...loginConfig, title },
+                      })
+                    }}
+                    onDescriptionChange={(description) => {
+                      updatePage(activePage.id, {
+                        loginConfig: { ...loginConfig, description },
+                      })
+                    }}
+                    onTitleBlur={() => {
+                      void persistPages().catch(() => undefined)
+                    }}
+                    onDescriptionBlur={() => {
+                      void persistPages().catch(() => undefined)
+                    }}
+                  />
+                ) : isPaymentPage && activePage ? (
+                  <PaymentCanvas
+                    config={paymentConfig}
+                    theme={theme}
+                    editorMode
+                    stripeConnected={stripeConnected}
+                    onConnectStripe={() => {
+                      void handleConnectStripe()
+                    }}
+                  />
+                ) : showsCentralFields ? (
+                  <div className="w-full max-w-lg text-left">
+                    {activePage?.type !== 'form' &&
+                      (() => {
+                        const hint = activePage ? secondaryPageHint(activePage.type) : null
+                        return hint ? (
+                          <div
+                            className="mb-5 rounded-xl border px-4 py-3 text-center"
+                            style={{
+                              borderColor: theme.inputBorder,
+                              backgroundColor: theme.inputBg,
+                            }}
+                          >
+                            <p
+                              className="text-xs font-semibold uppercase tracking-wide"
+                              style={{ color: theme.mutedColor }}
+                            >
+                              {hint.title}
+                            </p>
+                            <p className="mt-1 text-sm" style={{ color: theme.textColor }}>
+                              {hint.body}
+                            </p>
+                          </div>
+                        ) : null
+                      })()}
+                    <FormFieldsEditor
+                      readOnly={activePage?.type !== 'form'}
+                      emptyHint={
+                        activePage?.type === 'form'
+                          ? 'Faites glisser les questions depuis la gauche pour créer votre formulaire'
+                          : 'Aucun champ à prévisualiser — ajoutez des questions sur la page Formulaire.'
+                      }
+                      textColor={theme.textColor}
+                      mutedColor={theme.mutedColor}
+                      inputBg={theme.inputBg}
+                      inputBorder={theme.inputBorder}
+                      accentColor={theme.buttonBg}
+                      theme={theme}
+                      contentBlocks={normalizeContentBlocks(activePage?.contentBlocks)}
+                      canvasOrder={normalizeCanvasOrder(
+                        activePage?.canvasOrder,
+                        activePage?.contentBlocks ?? [],
+                        (activePage?.questions ?? []).map((q) => q.id_question),
+                      )}
+                      selectedContentBlockId={formContentBlockId}
+                      onSelectContentBlock={(blockId) => {
+                        setFormContentBlockId(blockId)
+                        setFormContentSettingsBlockId(null)
+                        setSelectedFieldId(null)
+                        setSettingsOpen(false)
+                        setEndingSettingsBlockId(null)
+                      }}
+                      onOpenContentBlockSettings={(blockId) => {
+                        setFormContentBlockId(blockId)
+                        setFormContentSettingsBlockId(blockId)
+                        setSelectedFieldId(null)
+                        setSettingsOpen(false)
+                        setEndingSettingsBlockId(null)
+                        setProgressSettingsOpen(false)
+                      }}
+                      onUpdateContentBlock={updateFormContentBlock}
+                      onDeleteContentBlock={deleteFormContentBlock}
+                      onReorderCanvas={(nextOrder) => {
+                        if (!activePage) return
+                        updatePage(activePage.id, { canvasOrder: nextOrder })
+                        scheduleCoverPersist()
+                      }}
+                      selectedFieldId={selectedFieldId}
+                      onSelectField={(id) => {
+                        setSelectedFieldId(id)
+                        setFormContentBlockId(null)
+                        setFormContentSettingsBlockId(null)
+                        setSettingsOpen(false)
+                      }}
+                      onOpenSettings={(id) => {
+                        setSelectedFieldId(id)
+                        setFormContentBlockId(null)
+                        setFormContentSettingsBlockId(null)
+                        setSettingsOpen((open) => (selectedFieldId === id ? !open : true))
+                      }}
+                      settingsOpen={settingsOpen && selectedFieldId != null}
+                      onInsertCatalogAt={async (elementId, atIndex) => {
+                        const element = ELEMENT_CATALOG.find((item) => item.id === elementId)
+                        if (element) await handleInsertElement(element, atIndex)
+                      }}
+                      onChangeFieldCatalog={handleChangeFieldCatalog}
+                    />
               </div>
             ) : (
               <div className="w-full max-w-lg text-left">
@@ -858,20 +2135,23 @@ export function FormEditPage() {
                   className="mb-6 w-full bg-transparent text-center text-2xl font-semibold outline-none"
                   style={{ color: theme.textColor }}
                 />
-                <p className="text-center text-sm" style={{ color: theme.mutedColor }}>
-                  Page « {activePage?.type} » — contenu spécifique à venir.
-                </p>
+                    <p className="text-center text-sm" style={{ color: theme.mutedColor }}>
+                      Page « {activePage?.type} » — contenu spécifique à venir.
+                    </p>
+                  </div>
+                )}
               </div>
-            )}
             </div>
           </div>
 
           <div className="relative z-20 flex items-center justify-between overflow-visible border-t border-slate-200 bg-white px-4 py-3">
-            <div className="relative shrink-0">
+            <div className="relative shrink-0" ref={pageMenuRef}>
               <button
                 type="button"
                 onClick={() => setShowPageMenu((value) => !value)}
                 className="rounded-lg border border-slate-200 px-3 py-2 text-sm font-medium text-slate-700 transition hover:bg-slate-50"
+                aria-expanded={showPageMenu}
+                aria-haspopup="menu"
               >
                 + Ajouter une page
               </button>
@@ -902,17 +2182,33 @@ export function FormEditPage() {
             <button
               type="button"
               onClick={() => setShowLogic(true)}
-              className="shrink-0 rounded-lg border border-slate-200 px-3 py-2 text-sm font-medium text-slate-700 transition hover:bg-slate-50"
+              className="inline-flex shrink-0 items-center gap-2 rounded-lg border border-slate-200 px-3 py-2 text-sm font-medium text-slate-700 transition hover:bg-slate-50"
             >
+              <GitFork size={16} strokeWidth={2} aria-hidden />
               Logic
             </button>
           </div>
         </section>
 
-        {settingsOpen && selectedQuestion ? (
+        {isReviewPage && activePage && reviewSettingsPart ? (
+          <ReviewSettingsPanel
+            page={activePage}
+            part={reviewSettingsPart}
+            formQuestions={formQuestionsForReview}
+            onChange={(patch) => {
+              updatePage(activePage.id, patch)
+              scheduleCoverPersist()
+            }}
+            onClose={() => setReviewSettingsPart(null)}
+          />
+        ) : null}
+
+        {settingsOpen && selectedQuestion && !formContentBlockId ? (
           <FieldSettingsSidebar
             question={selectedQuestion}
             isSaving={isSaving}
+            workspaceId={activeWorkspaceId}
+            currentFormId={formId}
             onClose={() => setSettingsOpen(false)}
             onUpdate={async (fieldId, payload) => {
               await updateField(fieldId, payload)
@@ -936,8 +2232,122 @@ export function FormEditPage() {
               setSettingsOpen(false)
             }}
             onChangeType={async (fieldId, fieldType) => {
-              await updateField(fieldId, { fieldType })
+              const element = ELEMENT_CATALOG.find(
+                (item) => item.fieldType === fieldType && !item.stub,
+              )
+              if (element) await handleChangeFieldCatalog(fieldId, element)
             }}
+          />
+        ) : null}
+
+        {isEndingPage && endingSettingsBlockId ? (
+          <EndingBlockSettingsPanel
+            title={
+              endingSettingsBlockId === ENDING_MAIN_BLOCK_ID
+                ? 'Merci'
+                : endingConfig.blocks?.find((block) => block.id === endingSettingsBlockId)?.label ||
+                  endingConfig.blocks?.find((block) => block.id === endingSettingsBlockId)?.type ||
+                  'Élément'
+            }
+            endingConfig={endingConfig}
+            settingsBlockId={endingSettingsBlockId}
+            questions={questions}
+            pages={form.pages.map((page) => ({
+              id: page.id,
+              type: page.type,
+              title: page.title,
+            }))}
+            onChangeConfig={handleEndingConfigChange}
+            onUpdateBlock={updateSecondaryBlock}
+            onSelectBlock={(blockId) => setEndingSettingsBlockId(blockId)}
+            onClose={() => setEndingSettingsBlockId(null)}
+          />
+        ) : null}
+
+        {!isEndingPage && formContentSettingsBlockId && activePage ? (
+          <EndingBlockSettingsPanel
+            title={
+              normalizeContentBlocks(activePage.contentBlocks).find(
+                (block) => block.id === formContentSettingsBlockId,
+              )?.label ||
+              normalizeContentBlocks(activePage.contentBlocks).find(
+                (block) => block.id === formContentSettingsBlockId,
+              )?.type ||
+              'Élément'
+            }
+            endingConfig={normalizeEndingConfig({
+              type: 'page',
+              confetti: false,
+              hideMainBlock: true,
+              blocks: normalizeContentBlocks(activePage.contentBlocks),
+            })}
+            settingsBlockId={formContentSettingsBlockId}
+            questions={questions}
+            pages={form.pages.map((page) => ({
+              id: page.id,
+              type: page.type,
+              title: page.title,
+            }))}
+            onChangeConfig={() => undefined}
+            onUpdateBlock={updateFormContentBlock}
+            onSelectBlock={(blockId) => {
+              setFormContentBlockId(blockId)
+              setFormContentSettingsBlockId(blockId)
+            }}
+            onClose={() => setFormContentSettingsBlockId(null)}
+          />
+        ) : null}
+
+        {isNativeSchedulingPage && nativeSettingsOpen ? (
+          <SchedulingSettingsModal
+            open={nativeSettingsOpen}
+            initialTab={nativeSettingsTab}
+            meta={schedulingMeta}
+            userEmail={user?.email || mockUser.email}
+            onClose={() => setNativeSettingsOpen(false)}
+            onChange={(patch) => patchSchedulingMeta(patch)}
+          />
+        ) : null}
+
+        {isSchedulingPage && schedulingSettingsOpen && activePage && schedulingMeta.provider !== 'native' ? (
+            <SchedulingSettingsPanel
+              meta={schedulingMeta}
+              fieldConnected={schedulingMeta.linked}
+              events={calendlyEvents}
+              onChange={(patch) => patchSchedulingMeta(patch)}
+              onConnectCalendly={() => {
+                void handleConnectCalendly()
+              }}
+              onRefreshEvents={() => {
+                void handleRefreshCalendlyEvents()
+              }}
+              onSelectEvent={handleSelectCalendlyEvent}
+              onDisconnect={() => {
+                handleDisconnectCalendly()
+              }}
+              onClose={() => setSchedulingSettingsOpen(false)}
+            />
+        ) : null}
+
+        {progressSettingsOpen && form.progressBar?.enabled ? (
+          <ProgressBarSettingsPanel
+            config={form.progressBar}
+            currentStepId={activePage?.progressStepId}
+            onChangeConfig={(next) => {
+              setProgressBar(next)
+              scheduleCoverPersist()
+            }}
+            onChangeCurrentStepId={(stepId) => {
+              if (!activePage) return
+              updatePage(activePage.id, { progressStepId: stepId })
+              scheduleCoverPersist()
+            }}
+            onDelete={() => {
+              setProgressBar(null)
+              setProgressSettingsOpen(false)
+              scheduleCoverPersist()
+            }}
+            onClose={() => setProgressSettingsOpen(false)}
           />
         ) : null}
       </div>
@@ -963,7 +2373,97 @@ export function FormEditPage() {
           }}
         />
       ) : null}
+      {pendingLoginName ? (
+        <LoginNameModal
+          onCancel={() => setPendingLoginName(false)}
+          onContinue={(title) => {
+            setPendingLoginName(false)
+            addPage('login', { title })
+            setLeftPanel('elements')
+          }}
+        />
+      ) : null}
+      {schedulerPickerOpen ? (
+        <SchedulerPickerModal
+          onClose={() => setSchedulerPickerOpen(false)}
+          onSelect={(id) => {
+            if (id === 'calendly') {
+              void addCalendlySchedulingPage()
+              return
+            }
+            if (id === 'native') {
+              setSchedulerPickerOpen(false)
+              setNativeSetupOpen(true)
+              return
+            }
+            setSchedulerPickerOpen(false)
+            showFieldTypeToast('Disponible dans la version finale')
+          }}
+        />
+      ) : null}
+      {calendlyAccountPickerOpen ? (
+        <CalendlyAccountPickerModal
+          email={calendlyAccountEmail}
+          onClose={() => setCalendlyAccountPickerOpen(false)}
+          onContinue={() => {
+            attachCalendlyToPage()
+          }}
+          onConnectNew={() => {
+            setCalendlyAccountPickerOpen(false)
+            void runCalendlyOAuth(true)
+          }}
+        />
+      ) : null}
+      {nativeSetupOpen ? (
+        <NativeSchedulingSetupFlow
+          onClose={() => setNativeSetupOpen(false)}
+          onComplete={(result) => {
+            void addNativeSchedulingPage(result)
+          }}
+        />
+      ) : null}
+      {paymentSetupOpen ? (
+        <PaymentSetupFlow
+          onClose={() => setPaymentSetupOpen(false)}
+          onLegacy={() => {
+            showFieldTypeToast('Disponible dans la version finale')
+          }}
+          onComplete={(config) => {
+            setPaymentSetupOpen(false)
+            const label = config.productName.trim() || 'Paiement'
+            addPage('payment', { title: label, paymentConfig: config })
+            setLeftPanel('elements')
+          }}
+        />
+      ) : null}
+      {paymentProductEditOpen && isPaymentPage && activePage ? (
+        <PaymentProductModal
+          mode="edit"
+          paymentType={paymentConfig.paymentType}
+          initialConfig={paymentConfig}
+          onClose={() => setPaymentProductEditOpen(false)}
+          onSubmit={(next) => {
+            updatePage(activePage.id, {
+              paymentConfig: next,
+              title: next.productName.trim() || 'Paiement',
+              navLabel: next.productName.trim() || 'Paiement',
+            })
+            setPaymentProductEditOpen(false)
+            scheduleCoverPersist()
+            void persistPages().catch(() => undefined)
+          }}
+        />
+      ) : null}
       {showLogic && <LogicModal onClose={() => setShowLogic(false)} />}
+      {fieldTypeToast ? (
+        <div
+          role="status"
+          className="pointer-events-none fixed top-6 left-1/2 z-[80] flex -translate-x-1/2 items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm font-medium text-slate-900 shadow-xl"
+        >
+          <CheckCircle2 size={18} className="text-emerald-500" strokeWidth={2.5} aria-hidden />
+          {fieldTypeToast}
+        </div>
+      ) : null}
       {pageClipboardToast ? (
         <div
           role="status"

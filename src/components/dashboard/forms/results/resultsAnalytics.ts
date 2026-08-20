@@ -1,5 +1,9 @@
 import type { FormResultsField, FormSubmissionRow } from '../../../../forms/types'
 import { parseApiDate } from '../../../../forms/types'
+import {
+  formatSchedulingBookingDisplay,
+  isSchedulingSlotField,
+} from '../../../builder/scheduling/schedulingMeta'
 
 export type ResultsTab = 'submissions' | 'in_progress' | 'summary' | 'analytics'
 
@@ -7,6 +11,15 @@ export function answerFor(row: FormSubmissionRow, fieldId: number): string {
   const value = row.answers[String(fieldId)]
   if (value == null || value === '') return ''
   return value
+}
+
+export function formatAnswerForDisplay(field: FormResultsField, value: string): string {
+  const raw = value.trim()
+  if (!raw) return ''
+  if (isSchedulingSlotField(field) || raw.startsWith('{')) {
+    return formatSchedulingBookingDisplay(raw) ?? raw
+  }
+  return raw
 }
 
 export function formatSubmittedAt(iso: string): string {
@@ -140,7 +153,7 @@ export function latestTextAnswers(
   return submissions
     .map((row) => ({
       id: row.id,
-      value: answerFor(row, field.id).trim(),
+      value: formatAnswerForDisplay(field, answerFor(row, field.id).trim()),
       submittedAt: row.submittedAt,
     }))
     .filter((item) => item.value.length > 0)
@@ -210,13 +223,21 @@ export function escapeCsvCell(value: string): string {
 }
 
 export function buildCsv(fields: FormResultsField[], rows: FormSubmissionRow[]): string {
-  const headers = ['Date de soumission', ...fields.map((field) => field.label)]
+  const showRespondentEmail = rows.some((row) => row.respondentEmail?.trim())
+  const headers = [
+    'Date de soumission',
+    ...(showRespondentEmail ? ['E-mail connexion'] : []),
+    ...fields.map((field) =>
+      field.removed ? `${field.label} (retiré)` : field.label,
+    ),
+  ]
   const lines = [
     headers.map(escapeCsvCell).join(','),
     ...rows.map((row) =>
       [
         formatSubmittedAt(row.submittedAt),
-        ...fields.map((field) => answerFor(row, field.id)),
+        ...(showRespondentEmail ? [row.respondentEmail?.trim() || ''] : []),
+        ...fields.map((field) => formatAnswerForDisplay(field, answerFor(row, field.id))),
       ]
         .map(escapeCsvCell)
         .join(','),

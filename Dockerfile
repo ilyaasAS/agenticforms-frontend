@@ -1,11 +1,15 @@
 FROM node:20-alpine AS builder
 WORKDIR /app
 
-# Variables publiques Vite injectées au build (pas de secrets).
+# Variables publiques Vite injectées au build (Access Key Unsplash = Client-ID navigateur).
 ARG VITE_BACKEND_URL=http://localhost:8080
 ARG VITE_API_BASE_URL=/api
+ARG VITE_UNSPLASH_ACCESS_KEY=
+ARG VITE_RECAPTCHA_SITE_KEY=
 ENV VITE_BACKEND_URL=$VITE_BACKEND_URL
 ENV VITE_API_BASE_URL=$VITE_API_BASE_URL
+ENV VITE_UNSPLASH_ACCESS_KEY=$VITE_UNSPLASH_ACCESS_KEY
+ENV VITE_RECAPTCHA_SITE_KEY=$VITE_RECAPTCHA_SITE_KEY
 
 COPY package*.json ./
 RUN npm ci

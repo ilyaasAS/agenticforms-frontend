@@ -25,6 +25,10 @@ const ENGLISH_TO_FRENCH: Record<string, string> = {
   'bad request': 'Les données saisies sont invalides.',
   'internal server error': SERVER_ERROR_FR,
   'service unavailable': SERVER_ERROR_FR,
+  'payload too large': 'Fichier ou données trop volumineux. Utilisez une image plus légère (max 5 Mo).',
+  'request entity too large': 'Fichier ou données trop volumineux. Utilisez une image plus légère (max 5 Mo).',
+  'data truncation': 'Données trop volumineuses pour être enregistrées. Réimportez l’image via Importations.',
+  'data too long': 'Données trop volumineuses pour être enregistrées. Réimportez l’image via Importations.',
   error: UNEXPECTED_ERROR_FR,
   'failed to fetch': NETWORK_ERROR_FR,
   'networkerror when attempting to fetch resource.': NETWORK_ERROR_FR,
@@ -48,6 +52,10 @@ function redirectToLogin() {
     || path === '/reset-password'
     || path === '/verify-email'
     || path.startsWith('/oauth2/redirect')
+    || path.startsWith('/integrations/calendly/callback')
+    || path.startsWith('/integrations/calendly/switch')
+    || path.startsWith('/integrations/google-calendar/callback')
+    || path.startsWith('/integrations/stripe/callback')
     || path.startsWith('/t/')
   ) {
     return
@@ -138,12 +146,21 @@ function translateEnglishMessage(message: string | undefined | null): string | n
   if (!message) {
     return null
   }
-  return ENGLISH_TO_FRENCH[normalizeMessageKey(message)] ?? null
+  const key = normalizeMessageKey(message)
+  const exact = ENGLISH_TO_FRENCH[key]
+  if (exact) return exact
+  if (key.includes('data truncation') || key.includes('data too long') || key.includes('packet for query is too large')) {
+    return 'Données trop volumineuses pour être enregistrées. Réimportez l’image via Importations.'
+  }
+  if (key.includes('payload too large') || key.includes('request entity too large') || key.includes('maximum upload size')) {
+    return 'Fichier ou données trop volumineux. Utilisez une image plus légère (max 5 Mo).'
+  }
+  return null
 }
 
 function isLikelyFrenchMessage(message: string): boolean {
-  return /[àâäéèêëïîôùûüçœæ]/i.test(message)
-    || /\b(e-mail|mot de passe|erreur|serveur|invalide|réessayez|veuillez|compte|lien|données|accès|refus|jeton|tentative)\b/i.test(message)
+  return /[àâäéèêëïîôùûüçœæ«»]/i.test(message)
+    || /\b(e-mail|mot de passe|erreur|serveur|invalide|réessayez|veuillez|compte|lien|données|accès|refus|jeton|tentative|obligatoire|champ|créneau|réserv)\b/i.test(message)
 }
 
 function isNetworkErrorMessage(message: string): boolean {
@@ -169,6 +186,8 @@ function defaultMessageForStatus(status: number): string {
       return 'Ressource introuvable.'
     case 409:
       return 'Conflit avec l’état actuel du compte.'
+    case 413:
+      return 'Fichier ou données trop volumineux. Utilisez une image plus légère (max 5 Mo).'
     case 429:
       return 'Trop de tentatives. Veuillez réessayer dans une minute.'
     default:
@@ -190,8 +209,11 @@ function messageForStatus(status: number, body: ApiErrorBody | null): string {
   if (status === 400 && body?.fields?.newPassword) {
     return body.fields.newPassword
   }
-  if (status === 400 && body?.fields?.email) {
-    return body.fields.email
+  if (status === 400 && body?.fields) {
+    const firstFieldMessage = Object.values(body.fields).find((value) => Boolean(value?.trim()))
+    if (firstFieldMessage?.trim()) {
+      return firstFieldMessage.trim()
+    }
   }
 
   const candidates = [body?.message, body?.error]
@@ -296,7 +318,12 @@ export async function apiRequest<T>(path: string, options: RequestOptions = {}):
       }
 
       if (response.status === 401 && withAuth) {
-        if (!window.location.pathname.startsWith('/oauth2/redirect')) {
+        if (
+          !window.location.pathname.startsWith('/oauth2/redirect')
+          && !window.location.pathname.startsWith('/integrations/calendly/callback')
+          && !window.location.pathname.startsWith('/integrations/calendly/switch')
+          && !window.location.pathname.startsWith('/integrations/google-calendar/callback')
+        ) {
           clearStoredToken()
           redirectToLogin()
         }
@@ -306,6 +333,75 @@ export async function apiRequest<T>(path: string, options: RequestOptions = {}):
       throw new ApiError(response.status, messageForStatus(response.status, body), body)
     }
 
+    return data as T
+  }
+
+  return send(false)
+}
+
+/**
+ * Upload multipart (champ `file`) avec CSRF. Ne pas forcer Content-Type JSON
+ * (le navigateur pose le boundary multipart automatiquement).
+ */
+export async function uploadMultipart<T>(path: string, file: File, fieldName = 'file'): Promise<T> {
+  async function send(retried: boolean): Promise<T> {
+    const headers: Record<string, string> = {
+      Accept: 'application/json',
+    }
+
+    let csrf = await ensureCsrfCookie()
+    if (!csrf) {
+      csrf = await refreshCsrfCookie()
+    }
+    if (!csrf) {
+      throw new ApiError(403, 'Jeton CSRF indisponible. Rechargez la page et réessayez.', null)
+    }
+    headers[CSRF_HEADER] = csrf
+
+    const form = new FormData()
+    // Nom de fichier explicite — requis pour que Spring mappe correctement MultipartFile.
+    form.append(fieldName, file, file.name || 'image.bin')
+
+    let response: Response
+    try {
+      response = await fetch(`${API_BASE_URL}${path}`, {
+        method: 'POST',
+        headers,
+        credentials: 'include',
+        body: form,
+      })
+    } catch (err) {
+      throw new ApiError(0, toUserFacingErrorMessage(err), null)
+    }
+
+    const data = await parseBody(response)
+    if (!response.ok) {
+      if (response.status === 403 && !retried) {
+        document.cookie = `${CSRF_COOKIE}=; Path=/; Max-Age=0`
+        await fetch(`${API_BASE_URL}/auth/csrf`, {
+          method: 'GET',
+          credentials: 'include',
+          headers: { Accept: 'application/json' },
+        }).catch(() => undefined)
+        return send(true)
+      }
+      if (response.status === 401) {
+        if (
+          !window.location.pathname.startsWith('/oauth2/redirect')
+          && !window.location.pathname.startsWith('/integrations/calendly/callback')
+          && !window.location.pathname.startsWith('/integrations/calendly/switch')
+          && !window.location.pathname.startsWith('/integrations/google-calendar/callback')
+        ) {
+          clearStoredToken()
+          redirectToLogin()
+        }
+      }
+      const body = (data ?? null) as ApiErrorBody | null
+      throw new ApiError(response.status, messageForStatus(response.status, body), body)
+    }
+    if (data == null || typeof data !== 'object') {
+      throw new ApiError(502, 'Réponse d’upload invalide. Veuillez réessayer.', null)
+    }
     return data as T
   }
 

@@ -1,6 +1,18 @@
-import type { LogicCondition, LogicOperator, LogicRule } from '../logic/types'
-import { LOGIC_OPERATOR_OPTIONS, createEmptyLogicRule, createLogicId } from '../logic/types'
+import { useMemo, useRef, useState } from 'react'
+import { ChevronRight, GitFork, Plus, Trash2 } from 'lucide-react'
+import type { LogicRule } from '../logic/types'
+import { createEmptyLogicRule } from '../logic/types'
 import type { FormPage, FormQuestion } from '../../dashboard/forms/formData'
+import { pageNavLabel } from '../../dashboard/forms/formData'
+import { PageTypeGlyph } from '../pages/pageTypeIcons'
+import { ConditionalLogicBuilder } from './ConditionalLogicBuilder'
+import {
+  countVisibilityNodes,
+  visibilityLogicHasRules,
+  type VisibilityGroup,
+  type VisibilityRefKind,
+} from '../../../forms/visibilityLogic'
+import { useFormEditor } from '../../dashboard/forms/FormEditorContext'
 
 type PageLogicViewProps = {
   pages: FormPage[]
@@ -9,21 +21,22 @@ type PageLogicViewProps = {
   onChangeRules: (rules: LogicRule[]) => void
 }
 
-function pageLabel(page: FormPage) {
-  return page.title || page.type
+const COVER_REF_KINDS: VisibilityRefKind[] = ['url', 'contact', 'datetime', 'calculation']
+
+function label(page: FormPage) {
+  return pageNavLabel(page)
 }
 
-function questionsForPage(page: FormPage, questions: FormQuestion[]): FormQuestion[] {
-  if (page.questions.length > 0) return page.questions
-  if (
-    page.type === 'form' ||
-    page.type === 'review' ||
-    page.type === 'payment' ||
-    page.type === 'login'
-  ) {
-    return questions
-  }
-  return []
+function nextInOrder(pages: FormPage[], sourcePageId: string): string | null {
+  const i = pages.findIndex((p) => p.id === sourcePageId)
+  if (i < 0 || i >= pages.length - 1) return null
+  return pages[i + 1]?.id ?? null
+}
+
+function branchSummary(rule: LogicRule): string {
+  if (!rule.logic || !visibilityLogicHasRules(rule.logic)) return 'Condition à définir'
+  const n = countVisibilityNodes(rule.logic)
+  return n === 1 ? '1 condition' : `${n} conditions`
 }
 
 export function PageLogicView({
@@ -32,226 +45,243 @@ export function PageLogicView({
   logicRules,
   onChangeRules,
 }: PageLogicViewProps) {
-  function addBranch(sourcePageId: string, targetPageId: string) {
-    onChangeRules([...logicRules, createEmptyLogicRule(sourcePageId, targetPageId)])
+  const { form } = useFormEditor()
+  const branchable = useMemo(() => pages.filter((p) => p.type !== 'ending'), [pages])
+  const [activePageId, setActivePageId] = useState<string | null>(
+    () => branchable[0]?.id ?? pages[0]?.id ?? null,
+  )
+  const [editingRuleId, setEditingRuleId] = useState<string | null>(null)
+  const conditionBtnRef = useRef<HTMLButtonElement | null>(null)
+
+  const activePage = pages.find((p) => p.id === activePageId) ?? branchable[0] ?? null
+  const sourceId = activePage?.id ?? null
+
+  const defaultRule = sourceId
+    ? logicRules.find((r) => r.sourcePageId === sourceId && r.isDefault)
+    : undefined
+  const conditionalRules = sourceId
+    ? logicRules.filter((r) => r.sourcePageId === sourceId && !r.isDefault)
+    : []
+  const defaultTargetId =
+    defaultRule?.targetPageId ?? (sourceId ? nextInOrder(pages, sourceId) : null) ?? ''
+
+  const editingRule = editingRuleId
+    ? logicRules.find((r) => r.id === editingRuleId) ?? null
+    : null
+
+  function setRules(next: LogicRule[]) {
+    onChangeRules(next)
+  }
+
+  function setDefaultTarget(targetPageId: string) {
+    if (!sourceId || !targetPageId) return
+    if (defaultRule) {
+      setRules(
+        logicRules.map((r) =>
+          r.id === defaultRule.id ? { ...r, targetPageId, isDefault: true } : r,
+        ),
+      )
+      return
+    }
+    setRules([...logicRules, createEmptyLogicRule(sourceId, targetPageId, { isDefault: true })])
+  }
+
+  function addBranch() {
+    if (!sourceId) return
+    const target =
+      pages.find((p) => p.type === 'ending')?.id ??
+      nextInOrder(pages, sourceId) ??
+      pages.find((p) => p.id !== sourceId)?.id
+    if (!target) return
+    const created = createEmptyLogicRule(sourceId, target)
+    setRules([...logicRules, created])
+    setEditingRuleId(created.id)
   }
 
   function updateRule(ruleId: string, patch: Partial<LogicRule>) {
-    onChangeRules(logicRules.map((rule) => (rule.id === ruleId ? { ...rule, ...patch } : rule)))
-  }
-
-  function updateCondition(ruleId: string, index: number, patch: Partial<LogicCondition>) {
-    onChangeRules(
-      logicRules.map((rule) => {
-        if (rule.id !== ruleId) return rule
-        const conditions = rule.conditions.map((condition, i) =>
-          i === index ? { ...condition, ...patch } : condition,
-        )
-        return { ...rule, conditions }
-      }),
-    )
-  }
-
-  function addCondition(ruleId: string) {
-    onChangeRules(
-      logicRules.map((rule) =>
-        rule.id === ruleId
-          ? {
-              ...rule,
-              conditions: [
-                ...rule.conditions,
-                { fieldId: '', operator: 'is_not_empty' as LogicOperator, value: '' },
-              ],
-            }
-          : rule,
-      ),
-    )
+    setRules(logicRules.map((r) => (r.id === ruleId ? { ...r, ...patch } : r)))
   }
 
   function removeRule(ruleId: string) {
-    onChangeRules(logicRules.filter((rule) => rule.id !== ruleId))
+    setRules(logicRules.filter((r) => r.id !== ruleId))
+    if (editingRuleId === ruleId) setEditingRuleId(null)
   }
 
-  const allQuestions = pages.flatMap((page) => {
-    const qs = questionsForPage(page, questions)
-    return qs.length ? qs : []
-  })
-  const uniqueQuestions = Array.from(
-    new Map(allQuestions.map((q) => [q.id_question, q])).values(),
-  )
+  const targets = pages.filter((p) => p.id !== sourceId)
+
+  if (pages.length === 0) {
+    return (
+      <div className="flex h-full items-center justify-center bg-slate-50 p-8 text-sm text-slate-500">
+        Ajoutez des pages à votre formulaire pour définir la logique.
+      </div>
+    )
+  }
 
   return (
-    <div className="flex h-full flex-col">
-      <div className="border-b border-slate-100 px-6 py-4">
-        <h3 className="text-sm font-semibold text-slate-900">Page logic</h3>
-        <p className="mt-0.5 text-sm text-slate-500">
-          Définissez des conditions sur les champs réels pour brancher vers une autre page.
+    <div className="flex h-full min-h-0 flex-col bg-[#f7f8fa]">
+      {/* Parcours visuel simple */}
+      <div className="shrink-0 border-b border-slate-200 bg-white px-6 py-4">
+        <p className="mb-3 text-xs font-semibold tracking-wide text-slate-400 uppercase">
+          Parcours des pages
         </p>
-      </div>
-
-      <div className="flex-1 space-y-6 overflow-auto bg-[radial-gradient(#e2e8f0_1px,transparent_1px)] bg-[size:18px_18px] p-6">
-        <div className="flex min-w-min items-stretch gap-2 overflow-x-auto pb-2">
-          {pages.map((page, index) => {
-            const nextPage = pages[index + 1]
-            const qs = questionsForPage(page, questions)
-            return (
-              <div key={page.id} className="flex items-center gap-2">
-                <article className="w-[200px] rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
-                  <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-400">
-                    {page.type}
-                  </p>
-                  <p className="mt-1 text-sm font-semibold text-slate-900">{pageLabel(page)}</p>
-                  <p className="mt-2 text-xs text-slate-500">
-                    {qs.length} champ{qs.length > 1 ? 's' : ''}
-                  </p>
-                </article>
-                {nextPage ? (
-                  <div className="flex w-14 flex-col items-center gap-1">
-                    <div className="h-px w-full bg-slate-300" />
-                    <button
-                      type="button"
-                      onClick={() => addBranch(page.id, nextPage.id)}
-                      className="flex h-7 w-7 items-center justify-center rounded-full border border-dashed border-slate-300 bg-white text-sm font-semibold text-slate-500 hover:border-[#2563eb] hover:text-[#2563eb]"
-                      title="Ajouter une règle conditionnelle"
-                    >
-                      +
-                    </button>
-                    <div className="h-px w-full bg-slate-300" />
-                  </div>
-                ) : null}
-              </div>
-            )
-          })}
-        </div>
-
-        <section className="mx-auto max-w-3xl space-y-3">
-          <div className="flex items-center justify-between">
-            <h4 className="text-sm font-semibold text-slate-900">
-              Règles ({logicRules.length})
-            </h4>
-            {pages.length >= 2 ? (
+        <div className="flex flex-wrap items-center gap-2">
+          {pages.map((page, index) => (
+            <div key={page.id} className="flex items-center gap-2">
               <button
                 type="button"
-                onClick={() =>
-                  addBranch(pages[0].id, pages[pages.length - 1]?.id ?? pages[0].id)
-                }
-                className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50"
+                onClick={() => {
+                  if (page.type !== 'ending') setActivePageId(page.id)
+                }}
+                className={`inline-flex items-center gap-2 rounded-xl border px-3 py-2 text-sm font-semibold transition ${
+                  sourceId === page.id
+                    ? 'border-[#60a5fa] bg-[#eff6ff] text-slate-900 shadow-sm'
+                    : page.type === 'ending'
+                      ? 'cursor-default border-slate-200 bg-slate-50 text-slate-600'
+                      : 'border-slate-200 bg-white text-slate-800 hover:border-slate-300'
+                }`}
               >
-                + New rule
+                <PageTypeGlyph type={page.type} className="h-6 w-6" iconSize={12} />
+                {label(page)}
               </button>
-            ) : null}
-          </div>
-
-          {logicRules.length === 0 ? (
-            <p className="rounded-xl border border-dashed border-slate-200 bg-white px-4 py-8 text-center text-sm text-slate-500">
-              Aucune règle — le parcours suit l’ordre des pages.
-            </p>
-          ) : (
-            logicRules.map((rule) => (
-              <article
-                key={rule.id || createLogicId('logic')}
-                className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm"
-              >
-                <div className="mb-3 flex flex-wrap items-center gap-2">
-                  <span className="text-xs font-semibold uppercase text-slate-400">Si</span>
-                  <select
-                    value={rule.sourcePageId}
-                    onChange={(event) =>
-                      updateRule(rule.id, { sourcePageId: event.target.value })
-                    }
-                    className="rounded-lg border border-slate-200 px-2 py-1.5 text-sm"
-                  >
-                    {pages.map((page) => (
-                      <option key={page.id} value={page.id}>
-                        {pageLabel(page)}
-                      </option>
-                    ))}
-                  </select>
-                  <span className="text-xs font-semibold uppercase text-slate-400">→ aller à</span>
-                  <select
-                    value={rule.targetPageId}
-                    onChange={(event) =>
-                      updateRule(rule.id, { targetPageId: event.target.value })
-                    }
-                    className="rounded-lg border border-slate-200 px-2 py-1.5 text-sm"
-                  >
-                    {pages.map((page) => (
-                      <option key={page.id} value={page.id}>
-                        {pageLabel(page)}
-                      </option>
-                    ))}
-                  </select>
-                  <button
-                    type="button"
-                    onClick={() => removeRule(rule.id)}
-                    className="ml-auto text-xs font-medium text-red-600 hover:underline"
-                  >
-                    Supprimer
-                  </button>
-                </div>
-
-                <div className="space-y-2">
-                  {rule.conditions.map((condition, index) => (
-                    <div
-                      key={`${rule.id}-c-${index}`}
-                      className="grid gap-2 rounded-xl bg-slate-50 p-3 sm:grid-cols-3"
-                    >
-                      <select
-                        value={condition.fieldId}
-                        onChange={(event) =>
-                          updateCondition(rule.id, index, { fieldId: event.target.value })
-                        }
-                        className="rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-sm"
-                      >
-                        <option value="">Choisir un champ…</option>
-                        {uniqueQuestions.map((q) => (
-                          <option key={q.id_question} value={String(q.id_question)}>
-                            {q.texte_question}
-                          </option>
-                        ))}
-                      </select>
-                      <select
-                        value={condition.operator}
-                        onChange={(event) =>
-                          updateCondition(rule.id, index, {
-                            operator: event.target.value as LogicOperator,
-                          })
-                        }
-                        className="rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-sm"
-                      >
-                        {LOGIC_OPERATOR_OPTIONS.map((op) => (
-                          <option key={op.value} value={op.value}>
-                            {op.label}
-                          </option>
-                        ))}
-                      </select>
-                      <input
-                        value={condition.value}
-                        disabled={
-                          condition.operator === 'is_empty' ||
-                          condition.operator === 'is_not_empty'
-                        }
-                        onChange={(event) =>
-                          updateCondition(rule.id, index, { value: event.target.value })
-                        }
-                        placeholder="Valeur"
-                        className="rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-sm disabled:bg-slate-100"
-                      />
-                    </div>
-                  ))}
-                  <button
-                    type="button"
-                    onClick={() => addCondition(rule.id)}
-                    className="text-xs font-medium text-[#2563eb] hover:underline"
-                  >
-                    + Add condition
-                  </button>
-                </div>
-              </article>
-            ))
-          )}
-        </section>
+              {index < pages.length - 1 ? (
+                <ChevronRight size={16} className="text-slate-300" aria-hidden />
+              ) : null}
+            </div>
+          ))}
+        </div>
       </div>
+
+      <div className="min-h-0 flex-1 overflow-auto p-6">
+        {!activePage || activePage.type === 'ending' ? (
+          <div className="mx-auto max-w-xl rounded-2xl border border-dashed border-slate-200 bg-white px-6 py-10 text-center text-sm text-slate-500">
+            Sélectionnez une page (Cover ou Formulaire) pour définir où elle mène.
+          </div>
+        ) : (
+          <div className="mx-auto max-w-2xl space-y-5">
+            <div className="flex items-start gap-3">
+              <PageTypeGlyph type={activePage.type} className="h-10 w-10" iconSize={18} />
+              <div>
+                <h3 className="text-base font-semibold text-slate-900">
+                  Après « {label(activePage)} », où aller ?
+                </h3>
+                <p className="mt-1 text-sm text-slate-500">
+                  Les conditions sont testées dans l’ordre. Si aucune ne matche, on suit DEFAULT.
+                </p>
+              </div>
+            </div>
+
+            {/* Branches conditionnelles */}
+            <section className="space-y-3">
+              <div className="flex items-center justify-between">
+                <h4 className="text-sm font-semibold text-slate-800">Branches conditionnelles</h4>
+                <button
+                  type="button"
+                  onClick={addBranch}
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-[#2563eb] px-3 py-1.5 text-sm font-semibold text-white hover:bg-[#1d4ed8]"
+                >
+                  <Plus size={15} strokeWidth={2.5} aria-hidden />
+                  Ajouter une branche
+                </button>
+              </div>
+
+              {conditionalRules.length === 0 ? (
+                <p className="rounded-xl border border-dashed border-slate-200 bg-white px-4 py-6 text-center text-sm text-slate-500">
+                  Aucune branche — le parcours suit uniquement DEFAULT.
+                </p>
+              ) : (
+                conditionalRules.map((rule, index) => (
+                  <article
+                    key={rule.id}
+                    className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm"
+                  >
+                    <div className="mb-3 flex flex-wrap items-center gap-2">
+                      <span className="rounded-md bg-blue-50 px-2 py-0.5 text-[11px] font-bold text-[#2563eb]">
+                        SI #{index + 1}
+                      </span>
+                      <span className="text-xs text-slate-400">{branchSummary(rule)}</span>
+                      <button
+                        type="button"
+                        onClick={() => removeRule(rule.id)}
+                        className="ml-auto rounded-lg p-1.5 text-slate-400 hover:bg-rose-50 hover:text-rose-600"
+                        aria-label="Supprimer la branche"
+                      >
+                        <Trash2 size={14} aria-hidden />
+                      </button>
+                    </div>
+
+                    <button
+                      ref={editingRuleId === rule.id ? conditionBtnRef : undefined}
+                      type="button"
+                      onClick={() => setEditingRuleId(rule.id)}
+                      className="mb-3 flex w-full items-center justify-center gap-2 rounded-xl border border-[#93c5fd] bg-[#f8fbff] px-3 py-2.5 text-sm font-semibold text-[#2563eb] hover:bg-[#eff6ff]"
+                    >
+                      <GitFork size={15} aria-hidden />
+                      {rule.logic && visibilityLogicHasRules(rule.logic)
+                        ? 'Modifier la condition'
+                        : 'Définir la condition'}
+                    </button>
+
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="text-sm text-slate-500">alors aller à</span>
+                      <select
+                        value={rule.targetPageId}
+                        onChange={(e) => updateRule(rule.id, { targetPageId: e.target.value })}
+                        className="min-w-[180px] rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-medium text-slate-900"
+                      >
+                        {targets.map((t) => (
+                          <option key={t.id} value={t.id}>
+                            {label(t)}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  </article>
+                ))
+              )}
+            </section>
+
+            {/* DEFAULT */}
+            <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+              <div className="mb-3 flex items-center gap-2">
+                <span className="rounded-md bg-slate-100 px-2 py-0.5 text-[11px] font-bold tracking-wide text-slate-600">
+                  DEFAULT
+                </span>
+                <span className="text-sm text-slate-500">si aucune condition ne matche</span>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="text-sm text-slate-500">aller à</span>
+                <select
+                  value={defaultTargetId}
+                  onChange={(e) => setDefaultTarget(e.target.value)}
+                  className="min-w-[180px] rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-medium text-slate-900"
+                >
+                  {targets.map((t) => (
+                    <option key={t.id} value={t.id}>
+                      {label(t)}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </section>
+          </div>
+        )}
+      </div>
+
+      {editingRule && sourceId ? (
+        <ConditionalLogicBuilder
+          open
+          onClose={() => setEditingRuleId(null)}
+          logic={editingRule.logic ?? null}
+          onChange={(next: VisibilityGroup | null) =>
+            updateRule(editingRule.id, { logic: next, conditions: [], isDefault: false })
+          }
+          questions={questions}
+          pages={pages}
+          calculations={form.calculations}
+          anchorRef={conditionBtnRef}
+          allowedKinds={activePage?.type === 'cover' ? COVER_REF_KINDS : undefined}
+        />
+      ) : null}
     </div>
   )
 }

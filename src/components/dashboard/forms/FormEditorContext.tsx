@@ -53,6 +53,8 @@ import {
   type FormQuestion,
   type FormThemeId,
 } from './formData'
+import { createEndingBlock } from '../../builder/ending/endingTypes'
+import { DEFAULT_LOGIN_CONFIG } from '../../builder/login/loginTypes'
 
 export type CreateFormOnApiOptions = {
   title?: string
@@ -78,8 +80,18 @@ type FormEditorContextValue = {
   renameForm: (title: string) => Promise<void>
   setFormTitle: (title: string) => void
   setTheme: (themeId: FormThemeId) => void
+  /** Image de fond (thème IA Unsplash) — état éditeur. */
+  setBackgroundImage: (backgroundImage: string | null) => void
   updatePage: (pageId: string, patch: Partial<FormPage>) => void
-  addPage: (type: FormPageType, options?: { title?: string }) => void
+  setProgressBar: (progressBar: FormEntity['progressBar']) => void
+  addPage: (
+    type: FormPageType,
+    options?: {
+      title?: string
+      description?: string
+      paymentConfig?: import('../../builder/payment/paymentTypes').PaymentConfig
+    },
+  ) => string
   publishForm: () => Promise<void>
   unpublishForm: () => Promise<void>
   archiveForm: () => Promise<void>
@@ -100,6 +112,8 @@ type FormEditorContextValue = {
   updateField: (fieldId: number, payload: UpdateFormFieldPayload) => Promise<FormQuestion>
   deleteField: (fieldId: number) => Promise<void>
   moveField: (fieldId: number, direction: 'up' | 'down') => Promise<void>
+  /** Réordonne un champ à un index cible (0-based). */
+  moveFieldToIndex: (fieldId: number, toIndex: number) => Promise<void>
   /** Persiste logicRules + calculations (+ pages) dans le FormDocument et via PATCH API. */
   setLogicDocument: (payload: {
     logicRules: LogicRule[]
@@ -227,13 +241,14 @@ export function FormEditorProvider({ children }: { children: ReactNode }) {
           title,
           description,
           status: 'DRAFT',
+          themeId,
           fields: questions.map((question, index) =>
             questionToCreateFieldPayload(question, index),
           ),
         })
 
         const entity = apiDetailToEntity(detail, {
-          themeId,
+          themeId: (detail.themeId as FormThemeId | null | undefined) ?? themeId,
           backgroundImage: options.backgroundImage ?? null,
           prompt_ia: options.prompt_ia ?? null,
           id_agent: options.id_agent ?? null,
@@ -286,9 +301,20 @@ export function FormEditorProvider({ children }: { children: ReactNode }) {
       try {
         const current = formRef.current
         const detail = await getForm(workspaceId, formId)
+        let storedBg: string | null = null
+        try {
+          storedBg = sessionStorage.getItem(`agenticforms.formBg.${formId}`)
+        } catch {
+          storedBg = null
+        }
         const entity = apiDetailToEntity(detail, {
-          themeId: current.id_form === formId ? current.themeId : 'dark',
-          backgroundImage: current.id_form === formId ? current.backgroundImage : null,
+          themeId:
+            (detail.themeId as FormThemeId | null | undefined) ??
+            (current.id_form === formId ? current.themeId : 'dark'),
+          backgroundImage:
+            current.id_form === formId
+              ? current.backgroundImage
+              : storedBg,
           prompt_ia: current.id_form === formId ? current.prompt_ia : null,
           id_agent: current.id_form === formId ? current.id_agent : null,
         })
@@ -371,10 +397,54 @@ export function FormEditorProvider({ children }: { children: ReactNode }) {
     })
   }, [])
 
-  const setTheme = useCallback((themeId: FormThemeId) => {
-    setForm((current) => {
-      const next = { ...current, themeId }
+  const setTheme = useCallback(
+    (themeId: FormThemeId) => {
+      const workspaceId = activeWorkspaceId
+      const previous = formRef.current
+      const next = { ...previous, themeId }
+      setForm(next)
       formRef.current = next
+
+      if (workspaceId == null || previous.id_form <= 0) {
+        return
+      }
+
+      void (async () => {
+        setIsSaving(true)
+        setError(null)
+        try {
+          await updateForm(workspaceId, previous.id_form, { themeId })
+        } catch (err) {
+          setForm(previous)
+          formRef.current = previous
+          setError(toUserFacingErrorMessage(err))
+        } finally {
+          setIsSaving(false)
+        }
+      })()
+    },
+    [activeWorkspaceId],
+  )
+
+  const setBackgroundImage = useCallback((backgroundImage: string | null) => {
+    setForm((current) => {
+      const next = {
+        ...current,
+        backgroundImage,
+        prompt_ia: backgroundImage
+          ? 'Thème généré à partir d’une image (Agent IA)'
+          : current.prompt_ia,
+      }
+      formRef.current = next
+      try {
+        if (current.id_form > 0) {
+          const key = `agenticforms.formBg.${current.id_form}`
+          if (backgroundImage) sessionStorage.setItem(key, backgroundImage)
+          else sessionStorage.removeItem(key)
+        }
+      } catch {
+        // private mode / quota
+      }
       return next
     })
   }, [])
@@ -390,47 +460,198 @@ export function FormEditorProvider({ children }: { children: ReactNode }) {
     })
   }, [])
 
-  const addPage = useCallback((type: FormPageType, options?: { title?: string }) => {
-    const id = `${type}-${Date.now()}`
-    const labels: Record<FormPageType, string> = {
-      form: 'Page',
-      cover: 'page de couverture',
-      ending: 'Fin',
-      review: 'Révision',
-      payment: 'Paiement',
-      login: 'Connexion',
-      scheduling: 'Planification',
-    }
+  const setProgressBar = useCallback((progressBar: FormEntity['progressBar']) => {
+    setForm((current) => {
+      const next = { ...current, progressBar }
+      formRef.current = next
+      return next
+    })
+  }, [])
 
-    const newPage: FormPage = {
-      id,
-      type,
-      title: options?.title?.trim() || labels[type],
-      description: type === 'ending' ? 'Merci pour votre réponse.' : type === 'cover' ? '' : '',
-      questions: [],
+  const addPage = useCallback((
+    type: FormPageType,
+    options?: {
+      title?: string
+      description?: string
+      paymentConfig?: import('../../builder/payment/paymentTypes').PaymentConfig
+    },
+  ) => {
+      const current = formRef.current
+      const pages = [...current.pages]
+
+      if (type === 'login') {
+        const existing = pages.find((page) => page.type === 'login')
+        if (existing) {
+          activePageIdRef.current = existing.id
+          setActivePageId(existing.id)
+          return existing.id
+        }
+      }
+
+      const id = `${type}-${Date.now()}`
+      const labels: Record<FormPageType, string> = {
+        form: 'Page',
+        cover: 'Couverture',
+      ending: 'Merci',
+        review: 'Revoir',
+        payment: 'Paiement',
+        login: 'Connexion',
+        scheduling: 'Planification',
+      }
+
+      const newPage: FormPage = {
+        id,
+        type,
+      navLabel: options?.title?.trim() || labels[type],
+      title:
+        type === 'cover'
+          ? ''
+          : type === 'ending'
+            ? 'Merci'
+            : type === 'review'
+              ? 'Veuillez vérifier votre soumission.'
+              : options?.title?.trim() || labels[type],
+      description:
+        options?.description ??
+        (type === 'ending'
+          ? 'Merci pour votre réponse.'
+          : type === 'cover'
+            ? ''
+            : type === 'review'
+              ? 'Mettez à jour les informations si besoin.'
+                : type === 'scheduling'
+                ? 'provider=calendly|duration=30%20minutes|tz=Europe%2FParis'
+                : ''),
+        questions: [],
       ...(type === 'cover'
         ? {
-            buttonText: 'Start',
+            buttonText: 'Commencer',
             customCoverLayout: 'centered' as const,
-            imageAboveTitle: null,
-            coverMediaUrl: null,
+            headerImage: null,
+            coverLayoutMedia: null,
           }
         : {}),
+      ...(type === 'ending'
+        ? {
+            endingConfig: { type: 'page' as const, confetti: true },
+          }
+        : {}),
+      ...(type === 'review'
+        ? {
+            reviewConfig: {
+              showEditButtons: true,
+              showHiddenFields: false,
+              visibleFieldIds: null,
+              submitButtonText: 'Soumettre',
+              submitButtonAlign: 'right',
+              submitButtonBg: null,
+              showSkipButton: false,
+              skipButtonText: 'Passer',
+              summaryHideAlways: false,
+              summaryHideMode: 'show_when',
+              summaryVisibilityLogic: null,
+              buttonDisableLogic: null,
+              buttonHideMode: 'show_when',
+              buttonVisibilityLogic: null,
+            },
+            contentBlocks: [
+              createEndingBlock('heading', {
+                label: 'Titre',
+                text: 'Veuillez vérifier votre soumission.',
+                description: 'Mettez à jour les informations si besoin.',
+                alignment: 'left',
+                level: 'h1',
+              }),
+            ],
+          }
+        : {}),
+      ...(type === 'login'
+        ? {
+            loginConfig: {
+              ...DEFAULT_LOGIN_CONFIG,
+              title: options?.title?.trim() || DEFAULT_LOGIN_CONFIG.title,
+            },
+          }
+        : {}),
+      ...(type === 'payment' && options?.paymentConfig
+        ? {
+            paymentConfig: options.paymentConfig,
+            title: options.paymentConfig.productName.trim() || 'Paiement',
+            navLabel: options.paymentConfig.productName.trim() || labels.payment,
+          }
+        : type === 'payment'
+          ? {
+              paymentConfig: {
+                paymentType: 'one_time' as const,
+                productName: '',
+                productDescription: '',
+                amount: 10,
+                currency: 'USD',
+                billingInterval: 'month' as const,
+                imageUrl: null,
+                checkoutTitle: 'Complete checkout',
+                allowDiscountCodes: false,
+                collectEmails: false,
+                includeFreeTrial: false,
+                freeTrialDays: '14',
+                suggestPresetAmount: false,
+                presetAmount: 10,
+                defineLimits: false,
+                minAmount: 1,
+                maxAmount: 100,
+                prefillFields: false,
+                prefillEmailRef: '',
+                prefillNameRef: '',
+                prefillPhoneRef: '',
+                prefillDiscountRef: '',
+                paymentMethods: ['card' as const],
+                stripePaymentDescription: 'Form payment',
+                buttonText: '',
+                showTestimonial: false,
+                testimonial: {
+                  name: 'Leslie Alexander',
+                  handle: '@lesliealexander',
+                  text:
+                    'Lorem ipsum dolor sit amet, consectetur adipiscing elit. Sed do eiusmod tempor incididunt ut labore et dolore magna aliqua.',
+                  imageUrl: null,
+                },
+                showWarning: false,
+                warningText:
+                  'By providing your card information, you allow this form to charge your card for future payments in accordance with their terms.',
+                sendReceipt: false,
+              },
+            }
+          : {}),
     }
 
-    setForm((current) => {
-      const pages = [...current.pages]
+    if (type === 'cover') {
+      // Fillout : login en tête, puis covers.
+      let insertAt = 0
+      while (
+        insertAt < pages.length &&
+        (pages[insertAt]?.type === 'login' || pages[insertAt]?.type === 'cover')
+      ) {
+        insertAt += 1
+      }
+      pages.splice(insertAt, 0, newPage)
+    } else if (type === 'login') {
+      pages.splice(0, 0, newPage)
+    } else if (type === 'ending') {
+      // Fillout : les fins restent toujours en queue.
+      pages.push(newPage)
+    } else {
       const endingIndex = pages.findIndex((page) => page.type === 'ending')
       if (endingIndex >= 0) {
         pages.splice(endingIndex, 0, newPage)
       } else {
         pages.push(newPage)
       }
-      const next = { ...current, pages }
-      formRef.current = next
-      return next
-    })
-    setActivePageId(id)
+    }
+    const next = { ...current, pages }
+    formRef.current = next
+    setForm(next)
+    activePageIdRef.current = id
+      setActivePageId(id)
     void (async () => {
       try {
         const workspaceId = requireWorkspaceId(activeWorkspaceId)
@@ -441,6 +662,7 @@ export function FormEditorProvider({ children }: { children: ReactNode }) {
         setError(toUserFacingErrorMessage(err))
       }
     })()
+    return id
   }, [activeWorkspaceId])
 
   const setFormStatus = useCallback(
@@ -460,6 +682,7 @@ export function FormEditorProvider({ children }: { children: ReactNode }) {
         await updateForm(workspaceId, previous.id_form, {
           status,
           title: previous.title,
+          themeId: previous.themeId,
         })
       } catch (err) {
         setForm(previous)
@@ -567,13 +790,19 @@ export function FormEditorProvider({ children }: { children: ReactNode }) {
         const needsOptions =
           payload.fieldType === 'SINGLE_CHOICE' ||
           payload.fieldType === 'MULTIPLE_CHOICE' ||
-          payload.fieldType === 'CHECKBOX'
+          payload.fieldType === 'CHECKBOX' ||
+          payload.fieldType === 'CHOICE_MATRIX'
+        const emptyOptions = !payload.options || payload.options.length === 0
         const created = await createFormField(workspaceId, current.id_form, {
           ...payload,
           displayOrder,
           options:
-            needsOptions && (!payload.options || payload.options.length === 0)
-              ? ['Option 1', 'Option 2']
+            needsOptions && emptyOptions
+              ? payload.fieldType === 'CHECKBOX'
+                ? ['Oui']
+                : payload.fieldType === 'CHOICE_MATRIX'
+                  ? ['Ligne 1', 'Ligne 2', 'Ligne 3']
+                  : ['Option 1', 'Option 2']
               : payload.options,
         })
         const question = fieldToQuestion(created)
@@ -632,6 +861,35 @@ export function FormEditorProvider({ children }: { children: ReactNode }) {
     async (fieldId: number, payload: UpdateFormFieldPayload) => {
       const workspaceId = requireWorkspaceId(activeWorkspaceId)
       const current = formRef.current
+      const before = collectFormQuestions(current)
+      const optimistic = before.map((item) => {
+        if (item.id_question !== fieldId) return item
+        return {
+          ...item,
+          texte_question:
+            payload.label !== undefined ? payload.label : item.texte_question,
+          required:
+            payload.required !== undefined ? Boolean(payload.required) : item.required,
+          placeholder:
+            payload.placeholder !== undefined
+              ? payload.placeholder ?? undefined
+              : item.placeholder,
+          options:
+            payload.options !== undefined
+              ? payload.options ?? undefined
+              : payload.fieldType !== undefined
+                ? []
+                : item.options,
+          fieldType: payload.fieldType ?? item.fieldType,
+          settings:
+            payload.settings !== undefined
+              ? payload.fieldType !== undefined
+                ? payload.settings ?? undefined
+                : { ...(item.settings ?? {}), ...payload.settings }
+              : item.settings,
+        }
+      })
+      applyQuestions(optimistic)
       setIsSaving(true)
       setError(null)
       try {
@@ -643,6 +901,7 @@ export function FormEditorProvider({ children }: { children: ReactNode }) {
         applyQuestions(nextQuestions)
         return question
       } catch (err) {
+        applyQuestions(before)
         setError(toUserFacingErrorMessage(err))
         throw err
       } finally {
@@ -660,10 +919,32 @@ export function FormEditorProvider({ children }: { children: ReactNode }) {
       setError(null)
       try {
         await deleteFormField(workspaceId, current.id_form, fieldId)
-        const nextQuestions = collectFormQuestions(formRef.current)
-          .filter((item) => item.id_question !== fieldId)
-          .map((item, index) => ({ ...item, ordre: index + 1 }))
-        applyQuestions(nextQuestions)
+        const next: FormEntity = {
+          ...formRef.current,
+          pages: formRef.current.pages.map((page) => ({
+            ...page,
+            questions: page.questions.filter((item) => item.id_question !== fieldId),
+            canvasOrder: page.canvasOrder?.filter(
+              (item) => !(item.kind === 'field' && item.id === fieldId),
+            ),
+            reviewConfig:
+              page.reviewConfig?.visibleFieldIds != null
+                ? {
+                    ...page.reviewConfig,
+                    visibleFieldIds: page.reviewConfig.visibleFieldIds.filter((id) => id !== fieldId),
+                  }
+                : page.reviewConfig,
+          })),
+        }
+        setForm(next)
+        formRef.current = next
+        try {
+          await updateForm(workspaceId, current.id_form, {
+            pages: pagesToApi(next.pages),
+          })
+        } catch {
+          // Champ supprimé ; resync pages plus tard.
+        }
       } catch (err) {
         setError(toUserFacingErrorMessage(err))
         throw err
@@ -671,7 +952,7 @@ export function FormEditorProvider({ children }: { children: ReactNode }) {
         setIsSaving(false)
       }
     },
-    [activeWorkspaceId, applyQuestions],
+    [activeWorkspaceId],
   )
 
   const moveField = useCallback(
@@ -690,6 +971,38 @@ export function FormEditorProvider({ children }: { children: ReactNode }) {
       const reordered = [...questions]
       const [item] = reordered.splice(index, 1)
       reordered.splice(target, 0, item)
+      const withOrder = reordered.map((q, i) => ({ ...q, ordre: i + 1 }))
+      applyQuestions(withOrder)
+      setIsSaving(true)
+      setError(null)
+      try {
+        const synced = await reorderFormFields(workspaceId, current.id_form, {
+          fieldIds: withOrder.map((q) => q.id_question),
+        })
+        applyQuestions(synced.map(fieldToQuestion))
+      } catch (err) {
+        applyQuestions(questions)
+        setError(toUserFacingErrorMessage(err))
+        throw err
+      } finally {
+        setIsSaving(false)
+      }
+    },
+    [activeWorkspaceId, applyQuestions],
+  )
+
+  const moveFieldToIndex = useCallback(
+    async (fieldId: number, toIndex: number) => {
+      const workspaceId = requireWorkspaceId(activeWorkspaceId)
+      const current = formRef.current
+      const questions = collectFormQuestions(current)
+      const from = questions.findIndex((item) => item.id_question === fieldId)
+      if (from < 0) return
+      const clamped = Math.max(0, Math.min(toIndex, questions.length - 1))
+      if (from === clamped) return
+      const reordered = [...questions]
+      const [item] = reordered.splice(from, 1)
+      reordered.splice(clamped, 0, item)
       const withOrder = reordered.map((q, i) => ({ ...q, ordre: i + 1 }))
       applyQuestions(withOrder)
       setIsSaving(true)
@@ -747,12 +1060,33 @@ export function FormEditorProvider({ children }: { children: ReactNode }) {
     setIsSaving(true)
     setError(null)
     try {
+      // Garde-fou : data URLs trop grosses dans pages_json
+      for (const page of current.pages) {
+        for (const url of [page.headerImage, page.coverLayoutMedia]) {
+          if (url && url.startsWith('data:') && url.length > 180_000) {
+            setError(
+              'Une image de couverture est trop volumineuse pour être enregistrée. Réimportez-la via Importations (upload serveur, max 5 Mo).',
+            )
+            throw new Error('cover_media_too_large')
+          }
+        }
+      }
       await updateForm(workspaceId, current.id_form, {
         pages: pagesToApi(current.pages),
         logicRules: current.logicRules,
         calculations: current.calculations,
+        progressBar: current.progressBar
+          ? {
+              enabled: current.progressBar.enabled,
+              color: current.progressBar.color,
+              steps: current.progressBar.steps,
+            }
+          : { enabled: false, color: '#e8d5b7', steps: [] },
       })
     } catch (err) {
+      if (err instanceof Error && err.message === 'cover_media_too_large') {
+        throw err
+      }
       setError(toUserFacingErrorMessage(err))
       throw err
     } finally {
@@ -764,8 +1098,27 @@ export function FormEditorProvider({ children }: { children: ReactNode }) {
     async (fromIndex: number, toIndex: number) => {
       const previous = formRef.current
       const pages = [...previous.pages]
+      const movedPage = pages[fromIndex]
+      if (!movedPage) return
+      // Fillout : Cover / Ending non déplaçables.
+      if (movedPage.type === 'cover' || movedPage.type === 'ending') return
+
+      let firstMovable = 0
+      while (firstMovable < pages.length && pages[firstMovable]?.type === 'cover') {
+        firstMovable += 1
+      }
+      let lastMovable = pages.length - 1
+      while (lastMovable >= 0 && pages[lastMovable]?.type === 'ending') {
+        lastMovable -= 1
+      }
+      if (firstMovable > lastMovable) return
+      if (fromIndex < firstMovable || fromIndex > lastMovable) return
+
+      const clampedTo = Math.max(firstMovable, Math.min(toIndex, lastMovable))
+      if (fromIndex === clampedTo) return
+
       const [moved] = pages.splice(fromIndex, 1)
-      pages.splice(toIndex, 0, moved)
+      pages.splice(clampedTo, 0, moved)
       const next = { ...previous, pages }
       setForm(next)
       formRef.current = next
@@ -803,11 +1156,11 @@ export function FormEditorProvider({ children }: { children: ReactNode }) {
 
   const renamePage = useCallback(
     async (pageId: string, title: string) => {
-      updatePage(pageId, { title })
+      updatePage(pageId, { navLabel: title })
       try {
         await persistPages()
       } catch {
-        // local title already applied
+        // local label already applied
       }
     },
     [persistPages, updatePage],
@@ -821,19 +1174,31 @@ export function FormEditorProvider({ children }: { children: ReactNode }) {
       if (!source) return
 
       const clonedQuestions: FormQuestion[] = []
+      const fieldIdMap = new Map<number, number>()
       for (const question of source.questions) {
         const created = await createFormField(workspaceId, previous.id_form, {
           ...questionToCreateFieldPayload(question),
           label: `${question.texte_question} (copie)`,
         })
-        clonedQuestions.push(fieldToQuestion(created))
+        const cloned = fieldToQuestion(created)
+        fieldIdMap.set(question.id_question, cloned.id_question)
+        clonedQuestions.push(cloned)
       }
+
+      const remappedCanvasOrder = source.canvasOrder
+        ?.map((item) => {
+          if (item.kind !== 'field') return item
+          const nextId = fieldIdMap.get(item.id)
+          return nextId != null ? { kind: 'field' as const, id: nextId } : null
+        })
+        .filter((item): item is NonNullable<typeof item> => item != null)
 
       const newPage: FormPage = {
         ...source,
         id: createUniquePageId(source.type),
         title: `${source.title} (copie)`,
         questions: clonedQuestions,
+        canvasOrder: remappedCanvasOrder ?? source.canvasOrder,
       }
       const pages = [...previous.pages]
       const index = pages.findIndex((page) => page.id === pageId)
@@ -895,14 +1260,27 @@ export function FormEditorProvider({ children }: { children: ReactNode }) {
       setError(null)
       try {
         const clonedQuestions: FormQuestion[] = []
+        const fieldIdMap = new Map<number, number>()
         for (const question of questionsTemplate) {
           const created = await createFormField(workspaceId, previous.id_form, {
             ...questionToCreateFieldPayload(question),
             // Nouveaux IDs serveur — ne pas réutiliser id_question source.
             label: question.texte_question,
           })
-          clonedQuestions.push(fieldToQuestion(created))
+          const cloned = fieldToQuestion(created)
+          if (question.id_question > 0) {
+            fieldIdMap.set(question.id_question, cloned.id_question)
+          }
+          clonedQuestions.push(cloned)
         }
+
+        const remappedCanvasOrder = source.canvasOrder
+          ?.map((item) => {
+            if (item.kind !== 'field') return item
+            const nextId = fieldIdMap.get(item.id)
+            return nextId != null ? { kind: 'field' as const, id: nextId } : null
+          })
+          .filter((item): item is NonNullable<typeof item> => item != null)
 
         const newPage: FormPage = {
           id: createUniquePageId(source.type),
@@ -910,6 +1288,8 @@ export function FormEditorProvider({ children }: { children: ReactNode }) {
           title: `${source.title || source.type} (copie)`,
           description: source.description,
           questions: clonedQuestions,
+          contentBlocks: source.contentBlocks,
+          canvasOrder: remappedCanvasOrder,
         }
 
         const anchorId = afterPageId ?? activePageIdRef.current
@@ -919,7 +1299,7 @@ export function FormEditorProvider({ children }: { children: ReactNode }) {
         pages.splice(insertAt, 0, newPage)
 
         const next = { ...previous, pages }
-        setForm(next)
+    setForm(next)
         formRef.current = next
         setActivePageId(newPage.id)
 
@@ -958,7 +1338,7 @@ export function FormEditorProvider({ children }: { children: ReactNode }) {
 
       const pages = previous.pages.filter((page) => page.id !== pageId)
       const next = { ...previous, pages }
-      setForm(next)
+    setForm(next)
       formRef.current = next
       if (activePageIdRef.current === pageId) {
         setActivePageId(pages[0]?.id ?? '')
@@ -989,7 +1369,9 @@ export function FormEditorProvider({ children }: { children: ReactNode }) {
       renameForm,
       setFormTitle,
       setTheme,
+      setBackgroundImage,
       updatePage,
+      setProgressBar,
       addPage,
       publishForm,
       unpublishForm,
@@ -1008,6 +1390,7 @@ export function FormEditorProvider({ children }: { children: ReactNode }) {
       updateField,
       deleteField,
       moveField,
+      moveFieldToIndex,
       setLogicDocument,
       persistPages,
       reorderPages,
@@ -1033,7 +1416,9 @@ export function FormEditorProvider({ children }: { children: ReactNode }) {
       renameForm,
       setFormTitle,
       setTheme,
+      setBackgroundImage,
       updatePage,
+      setProgressBar,
       addPage,
       publishForm,
       unpublishForm,
@@ -1052,6 +1437,7 @@ export function FormEditorProvider({ children }: { children: ReactNode }) {
       updateField,
       deleteField,
       moveField,
+      moveFieldToIndex,
       setLogicDocument,
       persistPages,
       reorderPages,

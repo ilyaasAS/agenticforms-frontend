@@ -124,3 +124,14 @@ export function listInProgressSessions(
 ): Promise<InProgressSession[]> {
   return apiRequest<InProgressSession[]>(`${formsBase(workspaceId)}/${formId}/in-progress`)
 }
+
+export function setFormLoginPassword(
+  workspaceId: number,
+  formId: number,
+  password: string,
+): Promise<FormDetail> {
+  return apiRequest<FormDetail>(`${formsBase(workspaceId)}/${formId}/login-password`, {
+    method: 'POST',
+    body: { password },
+  })
+}

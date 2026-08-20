@@ -7,14 +7,16 @@ import { workspaceRoleLabel, type WorkspaceRole } from '../../../workspace/types
 function SectionCard({
   title,
   description,
+  id,
   children,
 }: {
   title: string
   description?: string
+  id?: string
   children: React.ReactNode
 }) {
   return (
-    <section className="rounded-xl border border-slate-200 bg-white p-6">
+    <section id={id} className="rounded-xl border border-slate-200 bg-white p-6">
       <h2 className="text-lg font-semibold text-slate-900">{title}</h2>
       {description && <p className="mt-1 text-sm text-slate-500">{description}</p>}
       <div className="mt-5">{children}</div>
@@ -88,6 +90,7 @@ export function WorkspaceMembersSection() {
 
   return (
     <SectionCard
+      id="membres"
       title="Membres"
       description="Gérez les personnes qui ont accès à cet espace de travail."
     >

@@ -3,11 +3,12 @@ import { useAuth } from '../../auth/AuthContext'
 import { AgenticFormsLogo } from '../home/AgenticFormsLogo'
 import { CreateButton } from './create/CreateButton'
 import { WorkspaceSwitcher } from './workspace/WorkspaceSwitcher'
-import { FolderIcon, LogOutIcon, SearchIcon, SettingsIcon, UserIcon } from './DashboardIcons'
+import { CalendarIcon, FolderIcon, LogOutIcon, SearchIcon, SettingsIcon, UserIcon } from './DashboardIcons'
 
 const navItems = [
   { label: 'Espace de travail', icon: FolderIcon, to: '/dashboard' },
   { label: 'Analyses & Réponses', icon: SearchIcon, to: '/dashboard/analytics' },
+  { label: 'Réservations', icon: CalendarIcon, to: '/dashboard/bookings' },
   { label: 'Paramètres', icon: SettingsIcon, to: '/dashboard/settings' },
   { label: 'Mon Compte', icon: UserIcon, to: '/dashboard/account' },
 ] as const

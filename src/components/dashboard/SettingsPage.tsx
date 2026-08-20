@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { DashboardLayout } from './DashboardLayout'
 import { WorkspaceMembersSection } from './workspace/WorkspaceMembersSection'
 import { WorkspaceSettingsSection } from './workspace/WorkspaceSettingsSection'
@@ -58,6 +58,11 @@ export function SettingsPage() {
   const [notifications, setNotifications] = useState<NotificationSettings>(
     defaultNotificationSettings,
   )
+
+  useEffect(() => {
+    if (window.location.hash !== '#membres') return
+    document.getElementById('membres')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+  }, [])
 
   const updateNotification = (key: keyof NotificationSettings, value: boolean) => {
     setNotifications((current) => ({ ...current, [key]: value }))

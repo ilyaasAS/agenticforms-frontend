@@ -1,4 +1,9 @@
 import type { LogicCondition, LogicOperator, LogicRule } from '../components/builder/logic/types'
+import {
+  evaluateVisibilityNode,
+  visibilityLogicHasRules,
+  type VisibilityEvalContext,
+} from './visibilityLogic'
 
 export function evaluateCondition(
   condition: LogicCondition,
@@ -35,28 +40,60 @@ export function evaluateCondition(
   }
 }
 
+function answersFromContext(
+  ctx: VisibilityEvalContext | Record<string, string | null | undefined>,
+): Record<string, string | null | undefined> {
+  if (ctx && typeof ctx === 'object' && 'answers' in ctx) {
+    return (ctx as VisibilityEvalContext).answers ?? {}
+  }
+  return ctx as Record<string, string | null | undefined>
+}
+
+function asVisibilityContext(
+  ctx: VisibilityEvalContext | Record<string, string | null | undefined>,
+): VisibilityEvalContext {
+  if (ctx && typeof ctx === 'object' && 'answers' in ctx) {
+    return ctx as VisibilityEvalContext
+  }
+  return { answers: ctx as Record<string, string | null | undefined> }
+}
+
 export function evaluateRule(
   rule: LogicRule,
-  answers: Record<string, string | null | undefined>,
+  ctx: VisibilityEvalContext | Record<string, string | null | undefined>,
 ): boolean {
+  if (rule.isDefault) return true
+  if (rule.logic && visibilityLogicHasRules(rule.logic)) {
+    return evaluateVisibilityNode(rule.logic, asVisibilityContext(ctx))
+  }
   if (!rule.conditions?.length) return false
+  const answers = answersFromContext(ctx)
   return rule.conditions.every((condition) => evaluateCondition(condition, answers))
 }
 
-/** Première règle matchant depuis sourcePageId → targetPageId, sinon next séquentiel. */
+/**
+ * Première branche conditionnelle matchante depuis sourcePageId,
+ * sinon branche DEFAULT, sinon page suivante dans l’ordre.
+ */
 export function resolveNextPageId(
   currentPageId: string,
   pages: Array<{ id: string }>,
   logicRules: LogicRule[],
-  answers: Record<string, string | null | undefined>,
+  ctx: VisibilityEvalContext | Record<string, string | null | undefined>,
 ): string | null {
-  const matching = logicRules.find(
+  const fromSource = logicRules.filter(
     (rule) =>
       rule.sourcePageId === currentPageId &&
-      evaluateRule(rule, answers) &&
       pages.some((page) => page.id === rule.targetPageId),
   )
-  if (matching) return matching.targetPageId
+
+  const conditional = fromSource.filter((rule) => !rule.isDefault)
+  for (const rule of conditional) {
+    if (evaluateRule(rule, ctx)) return rule.targetPageId
+  }
+
+  const defaultRule = fromSource.find((rule) => rule.isDefault)
+  if (defaultRule) return defaultRule.targetPageId
 
   const index = pages.findIndex((page) => page.id === currentPageId)
   if (index < 0 || index >= pages.length - 1) return null

@@ -9,10 +9,13 @@ import type {
 } from './types'
 import type {
   Calculation,
+  CalculationOperation,
   CalculationType,
   LogicOperator,
   LogicRule,
 } from '../components/builder/logic/types'
+import { parseDurationRefKind, parseDurationUnit } from '../components/builder/logic/types'
+import { parseVisibilityLogic } from './visibilityLogic'
 import type {
   FormEntity,
   FormPage,
@@ -21,6 +24,12 @@ import type {
   FormThemeId,
   QuestionType,
 } from '../components/dashboard/forms/formData'
+import { normalizeEndingBlocks } from '../components/builder/ending/endingTypes'
+import { normalizeProgressBar } from '../components/builder/progress/FormProgressBarView'
+import { normalizeCanvasOrder } from '../components/builder/fields/formEndingBridge'
+import { normalizeReviewConfig } from '../components/builder/review/reviewTypes'
+import { normalizeLoginConfig } from '../components/builder/login/loginTypes'
+import { normalizePaymentConfig } from '../components/builder/payment/paymentTypes'
 
 const QUESTION_TO_FIELD: Record<QuestionType, FieldType> = {
   texte: 'TEXT',
@@ -132,10 +141,25 @@ function normalizeLogicRules(raw: FormDetail['logicRules']): LogicRule[] {
       operator: (condition.operator as LogicOperator) || 'equals',
       value: condition.value ?? '',
     })),
+    logic: parseVisibilityLogic(rule.logic) ?? null,
+    isDefault: rule.isDefault === true,
   }))
 }
 
-function normalizeCalculations(raw: FormDetail['calculations']): Calculation[] {
+function parseCalculationOperation(raw: unknown): CalculationOperation {
+  if (
+    raw === 'assign' ||
+    raw === 'add' ||
+    raw === 'subtract' ||
+    raw === 'multiply' ||
+    raw === 'divide'
+  ) {
+    return raw
+  }
+  return 'assign'
+}
+
+export function normalizeCalculations(raw: FormDetail['calculations'] | undefined): Calculation[] {
   if (!raw?.length) return []
   return raw.map((calc) => ({
     id: calc.id,
@@ -144,6 +168,11 @@ function normalizeCalculations(raw: FormDetail['calculations']): Calculation[] {
       ? calc.type
       : 'number') as CalculationType,
     initialValue: calc.initialValue ?? '',
+    startFieldId: calc.startFieldId ?? '',
+    startRefKind: parseDurationRefKind(calc.startRefKind),
+    endFieldId: calc.endFieldId ?? '',
+    endRefKind: parseDurationRefKind(calc.endRefKind),
+    units: parseDurationUnit(calc.units),
     rules: (calc.rules ?? []).map((rule) => ({
       id: rule.id,
       label: rule.label ?? undefined,
@@ -152,6 +181,9 @@ function normalizeCalculations(raw: FormDetail['calculations']): Calculation[] {
         operator: (condition.operator as LogicOperator) || 'equals',
         value: condition.value ?? '',
       })),
+      logic: parseVisibilityLogic(rule.logic) ?? null,
+      operation: parseCalculationOperation(rule.operation),
+      always: rule.always === true,
       resultValue: rule.resultValue ?? '',
     })),
   }))
@@ -162,33 +194,165 @@ export function pagesToApi(pages: FormPage[]): FormPageApi[] {
     id: page.id,
     type: page.type,
     title: page.title,
+    navLabel: page.navLabel ?? null,
     description: page.description ?? '',
     fieldIds: page.questions
       .map((q) => q.id_question)
       .filter((id) => Number.isFinite(id) && id > 0),
     buttonText: page.buttonText ?? null,
-    imageAboveTitle: page.imageAboveTitle ?? null,
-    coverMediaUrl: page.coverMediaUrl ?? null,
+    headerImage: page.headerImage ?? null,
+    coverLayoutMedia: page.coverLayoutMedia ?? null,
+    coverImagePosition: page.coverImagePosition ?? null,
     customCoverLayout: page.customCoverLayout ?? null,
+    endingConfig:
+      page.type === 'ending'
+        ? {
+            type: page.endingConfig?.type ?? 'page',
+            confetti: page.endingConfig?.confetti !== false,
+            redirectUrl: page.endingConfig?.redirectUrl ?? null,
+            targetFormId: page.endingConfig?.targetFormId ?? null,
+            hideIcon: page.endingConfig?.hideIcon === true,
+            hideBranding: page.endingConfig?.hideBranding === true,
+            hideMainBlock: page.endingConfig?.hideMainBlock === true,
+            showSchedulingDetails: page.endingConfig?.showSchedulingDetails === true,
+            showPaymentDetails: page.endingConfig?.showPaymentDetails === true,
+            blocks: page.endingConfig?.blocks ?? [],
+          }
+        : page.endingConfig
+          ? {
+              type: page.endingConfig.type ?? 'page',
+              confetti: page.endingConfig.confetti !== false,
+              redirectUrl: page.endingConfig.redirectUrl ?? null,
+              targetFormId: page.endingConfig.targetFormId ?? null,
+              hideIcon: page.endingConfig.hideIcon === true,
+              hideBranding: page.endingConfig.hideBranding === true,
+              hideMainBlock: page.endingConfig.hideMainBlock === true,
+              showSchedulingDetails: page.endingConfig.showSchedulingDetails === true,
+              showPaymentDetails: page.endingConfig.showPaymentDetails === true,
+              blocks: page.endingConfig.blocks ?? [],
+            }
+          : null,
+    reviewConfig: page.reviewConfig
+      ? {
+          showEditButtons: page.reviewConfig.showEditButtons !== false,
+          showHiddenFields: page.reviewConfig.showHiddenFields === true,
+          visibleFieldIds: page.reviewConfig.visibleFieldIds,
+          submitButtonText: page.reviewConfig.submitButtonText ?? 'Soumettre',
+          submitButtonAlign: page.reviewConfig.submitButtonAlign ?? 'right',
+          submitButtonBg: page.reviewConfig.submitButtonBg ?? null,
+          showSkipButton: page.reviewConfig.showSkipButton === true,
+          skipButtonText: page.reviewConfig.skipButtonText ?? 'Passer',
+          summaryHideAlways: page.reviewConfig.summaryHideAlways === true,
+          summaryHideMode: page.reviewConfig.summaryHideMode ?? 'show_when',
+          summaryVisibilityLogic: page.reviewConfig.summaryVisibilityLogic ?? null,
+          buttonDisableLogic: page.reviewConfig.buttonDisableLogic ?? null,
+          buttonHideMode: page.reviewConfig.buttonHideMode ?? 'show_when',
+          buttonVisibilityLogic: page.reviewConfig.buttonVisibilityLogic ?? null,
+        }
+      : page.type === 'review'
+        ? {
+            showEditButtons: true,
+            showHiddenFields: false,
+            visibleFieldIds: null,
+            submitButtonText: 'Soumettre',
+            submitButtonAlign: 'right',
+            submitButtonBg: null,
+            showSkipButton: false,
+            skipButtonText: 'Passer',
+            summaryHideAlways: false,
+            summaryHideMode: 'show_when',
+            summaryVisibilityLogic: null,
+            buttonDisableLogic: null,
+            buttonHideMode: 'show_when',
+            buttonVisibilityLogic: null,
+          }
+        : null,
+    loginConfig: page.loginConfig
+      ? {
+          verificationType: page.loginConfig.verificationType,
+          methods: page.loginConfig.methods,
+          allowEditResponses: page.loginConfig.allowEditResponses,
+          buttonText: page.loginConfig.buttonText,
+          restrictDomains: page.loginConfig.restrictDomains,
+          allowedDomains: page.loginConfig.allowedDomains,
+          singleSubmissionLimit: page.loginConfig.singleSubmissionLimit,
+          limitTitle: page.loginConfig.limitTitle,
+          limitSubtitle: page.loginConfig.limitSubtitle,
+          emailSubject: page.loginConfig.emailSubject,
+          title: page.loginConfig.title,
+          description: page.loginConfig.description,
+          passwordConfigured: page.loginConfig.passwordConfigured,
+        }
+      : page.type === 'login'
+        ? normalizeLoginConfig(null)
+        : null,
+    paymentConfig:
+      page.type === 'payment' || page.paymentConfig
+        ? (() => {
+            const c = normalizePaymentConfig(page.paymentConfig)
+            return {
+              paymentType: c.paymentType,
+              productName: c.productName,
+              productDescription: c.productDescription,
+              amount: c.amount,
+              currency: c.currency,
+              billingInterval: c.billingInterval,
+              imageUrl: c.imageUrl,
+              checkoutTitle: c.checkoutTitle,
+              allowDiscountCodes: c.allowDiscountCodes,
+              collectEmails: c.collectEmails,
+              includeFreeTrial: c.includeFreeTrial,
+              freeTrialDays: c.freeTrialDays,
+              suggestPresetAmount: c.suggestPresetAmount,
+              presetAmount: c.presetAmount,
+              defineLimits: c.defineLimits,
+              minAmount: c.minAmount,
+              maxAmount: c.maxAmount,
+              prefillFields: c.prefillFields,
+              prefillEmailRef: c.prefillEmailRef,
+              prefillNameRef: c.prefillNameRef,
+              prefillPhoneRef: c.prefillPhoneRef,
+              prefillDiscountRef: c.prefillDiscountRef,
+              paymentMethods: c.paymentMethods,
+              stripePaymentDescription: c.stripePaymentDescription,
+              buttonText: c.buttonText,
+              showTestimonial: c.showTestimonial,
+              testimonial: c.testimonial,
+              showWarning: c.showWarning,
+              warningText: c.warningText,
+              sendReceipt: c.sendReceipt,
+            }
+          })()
+        : null,
+    progressStepId: page.progressStepId ?? null,
+    contentBlocks: page.contentBlocks ?? [],
+    canvasOrder: page.canvasOrder
+      ? page.canvasOrder.map((item) =>
+          item.kind === 'block' ? `block:${item.id}` : `field:${item.id}`,
+        )
+      : null,
   }))
 }
 
-function defaultPagesFromFields(title: string, description: string | null, questions: FormQuestion[]): FormPage[] {
+function defaultPagesFromFields(_title: string, description: string | null, questions: FormQuestion[]): FormPage[] {
   return [
     {
       id: 'cover',
       type: 'cover',
-      title,
+      navLabel: 'Couverture',
+      title: '',
       description: description ?? 'Description (optionnel)',
       questions: [],
-      buttonText: 'Start',
+      buttonText: 'Commencer',
       customCoverLayout: 'centered',
-      imageAboveTitle: null,
-      coverMediaUrl: null,
+      headerImage: null,
+      coverLayoutMedia: null,
+      coverImagePosition: null,
     },
     {
       id: 'page-1',
       type: 'form',
+      navLabel: 'Questions',
       title: 'Questions',
       description: '',
       questions,
@@ -196,12 +360,32 @@ function defaultPagesFromFields(title: string, description: string | null, quest
     {
       id: 'ending',
       type: 'ending',
+      navLabel: 'Merci',
       title: 'Merci',
       description:
         'Créé avec AgenticForms, la façon simple de faire des formulaires puissants.',
       questions: [],
+      endingConfig: {
+        type: 'page',
+        confetti: true,
+        hideIcon: false,
+        hideBranding: false,
+        hideMainBlock: false,
+        showSchedulingDetails: false,
+        showPaymentDetails: false,
+        blocks: [{ id: 'thanks-main', type: 'thanks', label: 'Merci' }],
+      },
     },
   ]
+}
+
+function ensureLoginPageFirst(pages: FormPage[]): FormPage[] {
+  const loginIndex = pages.findIndex((page) => page.type === 'login')
+  if (loginIndex <= 0) return pages
+  const next = [...pages]
+  const [loginPage] = next.splice(loginIndex, 1)
+  next.unshift(loginPage)
+  return next
 }
 
 function rebuildPagesFromApi(
@@ -226,11 +410,30 @@ function rebuildPagesFromApi(
       id: page.id,
       type,
       title: page.title || type,
+      navLabel: page.navLabel ?? null,
       description: page.description ?? '',
       questions,
-      buttonText: page.buttonText ?? (type === 'cover' ? 'Start' : undefined),
-      imageAboveTitle: page.imageAboveTitle ?? null,
-      coverMediaUrl: page.coverMediaUrl ?? null,
+      buttonText: page.buttonText ?? (type === 'cover' ? 'Commencer' : undefined),
+      headerImage: page.headerImage ?? page.imageAboveTitle ?? null,
+      coverLayoutMedia: page.coverLayoutMedia ?? page.coverMediaUrl ?? null,
+      coverImagePosition:
+        page.coverImagePosition &&
+        Number.isFinite(page.coverImagePosition.x) &&
+        Number.isFinite(page.coverImagePosition.y)
+          ? {
+              x: Math.min(100, Math.max(0, page.coverImagePosition.x)),
+              y: Math.min(100, Math.max(0, page.coverImagePosition.y)),
+              scale: Math.min(
+                2,
+                Math.max(
+                  1,
+                  Number.isFinite(page.coverImagePosition.scale)
+                    ? Number(page.coverImagePosition.scale)
+                    : 1.2,
+                ),
+              ),
+            }
+          : null,
       customCoverLayout:
         layout === 'centered' ||
         layout === 'split-left' ||
@@ -240,6 +443,41 @@ function rebuildPagesFromApi(
           : type === 'cover'
             ? 'centered'
             : undefined,
+      endingConfig:
+        type === 'ending'
+          ? {
+              type:
+                page.endingConfig?.type === 'new_form' ||
+                page.endingConfig?.type === 'redirect' ||
+                page.endingConfig?.type === 'page'
+                  ? page.endingConfig.type
+                  : 'page',
+              confetti: page.endingConfig?.confetti !== false,
+              redirectUrl: page.endingConfig?.redirectUrl ?? undefined,
+              targetFormId: page.endingConfig?.targetFormId ?? undefined,
+              hideIcon: page.endingConfig?.hideIcon === true,
+              hideBranding: page.endingConfig?.hideBranding === true,
+              hideMainBlock: page.endingConfig?.hideMainBlock === true,
+              showSchedulingDetails: page.endingConfig?.showSchedulingDetails === true,
+              showPaymentDetails: page.endingConfig?.showPaymentDetails === true,
+              blocks: normalizeEndingBlocks(
+                page.endingConfig?.blocks,
+                page.endingConfig?.hideMainBlock === true,
+              ),
+            }
+          : undefined,
+      reviewConfig: type === 'review' ? normalizeReviewConfig(page.reviewConfig) : undefined,
+      loginConfig: type === 'login' ? normalizeLoginConfig(page.loginConfig) : undefined,
+      paymentConfig: type === 'payment' ? normalizePaymentConfig(page.paymentConfig) : undefined,
+      progressStepId: page.progressStepId ?? null,
+      contentBlocks: normalizeEndingBlocks(page.contentBlocks, true).filter(
+        (block) => block.type !== 'thanks',
+      ),
+      canvasOrder: normalizeCanvasOrder(
+        page.canvasOrder,
+        normalizeEndingBlocks(page.contentBlocks, true).filter((block) => block.type !== 'thanks'),
+        questions.map((q) => q.id_question),
+      ),
     }
   })
 }
@@ -257,14 +495,15 @@ export function apiDetailToEntity(detail: FormDetail, extras: EntityExtras = {})
     prompt_ia: extras.prompt_ia ?? null,
     create_date: detail.createdAt,
     share_link: `http://localhost:5173/t/${detail.id}`,
-    themeId: extras.themeId ?? 'dark',
+    themeId: extras.themeId ?? (detail.themeId as FormThemeId | null | undefined) ?? 'dark',
     backgroundImage: extras.backgroundImage ?? null,
     published: publishedFromStatus(detail.status),
     status: detail.status,
     id_agent: extras.id_agent ?? null,
     logicRules: normalizeLogicRules(detail.logicRules),
     calculations: normalizeCalculations(detail.calculations),
-    pages: rebuildPagesFromApi(detail, questionsById),
+    pages: ensureLoginPageFirst(rebuildPagesFromApi(detail, questionsById)),
+    progressBar: normalizeProgressBar(detail.progressBar),
   }
 }
 
@@ -285,14 +524,11 @@ export function apiSummaryToEntityStub(summary: FormSummary, extras: EntityExtra
   )
 }
 
-/** Applique Form.title comme source de vérité sur la page couverture. */
+/** Met à jour le titre du formulaire (indépendant du titre de couverture). */
 export function syncCoverTitleWithFormTitle(entity: FormEntity, title: string): FormEntity {
   return {
     ...entity,
     title,
-    pages: entity.pages.map((page) =>
-      page.type === 'cover' ? { ...page, title } : page,
-    ),
   }
 }
 
@@ -304,19 +540,60 @@ export function collectFormQuestions(entity: FormEntity): FormQuestion[] {
     .map((question, index) => ({ ...question, ordre: index + 1 }))
 }
 
+/**
+ * Met à jour les questions en préservant leur page d'appartenance.
+ * (L'ancien comportement déposait toute la liste sur la 1re page form —
+ * ce qui synchronisait à tort Question et Q2 après add/delete.)
+ */
 export function applyQuestionsToEntity(
   entity: FormEntity,
   questions: FormQuestion[],
 ): FormEntity {
-  let applied = false
+  const byId = new Map(questions.map((q) => [q.id_question, q]))
+  const seen = new Set<number>()
+
   const pages = entity.pages.map((page) => {
-    if (page.type !== 'form' || applied) {
-      return page
-    }
-    applied = true
-    return { ...page, questions }
+    const nextQuestions = page.questions
+      .map((q) => {
+        const updated = byId.get(q.id_question)
+        if (!updated) return null
+        seen.add(q.id_question)
+        return updated
+      })
+      .filter((q): q is FormQuestion => q != null)
+
+    const canvasOrder = page.canvasOrder
+      ? page.canvasOrder.filter(
+          (item) => item.kind !== 'field' || byId.has(item.id),
+        )
+      : page.canvasOrder
+
+    return { ...page, questions: nextQuestions, canvasOrder }
   })
-  return { ...entity, pages }
+
+  const knownIds = questions.map((q) => q.id_question)
+  const pagesWithReview = pages.map((page) => {
+    if (page.type !== 'review' || page.reviewConfig?.visibleFieldIds == null) return page
+    const nextIds = page.reviewConfig.visibleFieldIds.filter((id) => knownIds.includes(id))
+    if (nextIds.length === page.reviewConfig.visibleFieldIds.length) return page
+    return {
+      ...page,
+      reviewConfig: { ...page.reviewConfig, visibleFieldIds: nextIds },
+    }
+  })
+
+  const orphans = questions.filter((q) => !seen.has(q.id_question))
+  if (orphans.length === 0) {
+    return { ...entity, pages: pagesWithReview }
+  }
+
+  let applied = false
+  const withOrphans = pagesWithReview.map((page) => {
+    if (page.type !== 'form' || applied) return page
+    applied = true
+    return { ...page, questions: [...page.questions, ...orphans] }
+  })
+  return { ...entity, pages: withOrphans }
 }
 
 /** Place les questions sur la page active (form) en préservant les autres pages. */
@@ -325,17 +602,42 @@ export function assignQuestionToPage(
   pageId: string,
   question: FormQuestion,
 ): FormEntity {
-  return {
+  const assigned: FormEntity = {
     ...entity,
     pages: entity.pages.map((page) => {
       if (page.id !== pageId) {
         return {
           ...page,
           questions: page.questions.filter((q) => q.id_question !== question.id_question),
+          canvasOrder: page.canvasOrder?.filter(
+            (item) => !(item.kind === 'field' && item.id === question.id_question),
+          ),
         }
       }
       const without = page.questions.filter((q) => q.id_question !== question.id_question)
-      return { ...page, questions: [...without, question] }
+      const nextQuestions = [...without, question]
+      const withoutField = (page.canvasOrder ?? []).filter(
+        (item) => !(item.kind === 'field' && item.id === question.id_question),
+      )
+      const canvasOrder =
+        page.canvasOrder != null
+          ? [...withoutField, { kind: 'field' as const, id: question.id_question }]
+          : page.canvasOrder
+      return { ...page, questions: nextQuestions, canvasOrder }
+    }),
+  }
+  return {
+    ...assigned,
+    pages: assigned.pages.map((page) => {
+      if (page.type !== 'review' || page.reviewConfig?.visibleFieldIds == null) return page
+      if (page.reviewConfig.visibleFieldIds.includes(question.id_question)) return page
+      return {
+        ...page,
+        reviewConfig: {
+          ...page.reviewConfig,
+          visibleFieldIds: [...page.reviewConfig.visibleFieldIds, question.id_question],
+        },
+      }
     }),
   }
 }

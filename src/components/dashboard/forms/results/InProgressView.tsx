@@ -4,6 +4,7 @@ import { toUserFacingErrorMessage } from '../../../../api/client'
 import { listInProgressSessions } from '../../../../api/formApi'
 import type { FormResultsField, InProgressSession } from '../../../../forms/types'
 import { parseApiDate } from '../../../../forms/types'
+import { AnswerDisplay } from './AnswerDisplay'
 
 type InProgressViewProps = {
   formId: number
@@ -25,7 +26,7 @@ function formatActivity(iso: string): string {
 
 function answerValue(session: InProgressSession, fieldId: number): string {
   const value = session.answers[String(fieldId)]
-  if (value == null || value === '') return '—'
+  if (value == null || value === '') return ''
   return value
 }
 
@@ -208,9 +209,17 @@ export function InProgressView({
                       >
                         <dt className="text-xs font-semibold uppercase tracking-wide text-slate-400">
                           {field.label}
+                          {field.removed ? (
+                            <span className="ml-1 font-normal normal-case text-slate-400">
+                              (retiré)
+                            </span>
+                          ) : null}
                         </dt>
                         <dd className="mt-1 text-sm text-slate-800">
-                          {answerValue(session, field.id)}
+                          <AnswerDisplay
+                            field={field}
+                            value={answerValue(session, field.id)}
+                          />
                         </dd>
                       </div>
                     ))}

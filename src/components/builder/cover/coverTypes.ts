@@ -2,7 +2,7 @@ import type { CoverLayoutId, FormPage } from '../../dashboard/forms/formData'
 
 export type { CoverLayoutId }
 
-export const DEFAULT_COVER_BUTTON_TEXT = 'Start'
+export const DEFAULT_COVER_BUTTON_TEXT = 'Commencer'
 export const DEFAULT_COVER_LAYOUT: CoverLayoutId = 'centered'
 export const DEFAULT_COVER_PAGE_TITLE = 'page de couverture'
 
@@ -19,7 +19,8 @@ export const COVER_LAYOUTS: Array<{
 
 export function getCoverButtonText(page: Pick<FormPage, 'buttonText'>): string {
   const value = page.buttonText?.trim()
-  return value || DEFAULT_COVER_BUTTON_TEXT
+  if (!value || value === 'Start') return DEFAULT_COVER_BUTTON_TEXT
+  return value
 }
 
 export function getCoverLayout(page: Pick<FormPage, 'customCoverLayout'>): CoverLayoutId {

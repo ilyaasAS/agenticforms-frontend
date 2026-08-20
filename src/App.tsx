@@ -3,6 +3,7 @@ import { DashboardPage } from './components/dashboard/DashboardPage'
 import { AccountPage } from './components/dashboard/AccountPage'
 import { SettingsPage } from './components/dashboard/SettingsPage'
 import { AnalyticsPage } from './components/dashboard/AnalyticsPage'
+import { BookingsPage } from './components/dashboard/BookingsPage'
 import { FormEditorProvider } from './components/dashboard/forms/FormEditorContext'
 import { FormThemePage } from './components/dashboard/forms/FormThemePage'
 import { FormEditPage } from './components/dashboard/forms/FormEditPage'
@@ -18,6 +19,11 @@ import { ForgotPasswordPage } from './components/auth/ForgotPasswordPage'
 import { ResetPasswordPage } from './components/auth/ResetPasswordPage'
 import { VerifyEmailPage } from './components/auth/VerifyEmailPage'
 import { OAuth2RedirectHandler } from './components/auth/OAuth2RedirectHandler'
+import { CalendlyOAuthCallbackPage } from './components/builder/scheduling/CalendlyOAuthCallbackPage'
+import { CalendlySwitchAccountPage } from './components/builder/scheduling/CalendlySwitchAccountPage'
+import { GoogleCalendarOAuthCallbackPage } from './components/builder/scheduling/GoogleCalendarOAuthCallbackPage'
+import { StripeOAuthCallbackPage } from './components/builder/payment/StripeOAuthCallbackPage'
+import { FormGoogleLoginOAuthCallbackPage } from './components/builder/login/FormGoogleLoginOAuthCallbackPage'
 import { ContactPage } from './components/contact/ContactPage'
 import { CgvPage } from './components/legal/CgvPage'
 import { CguPage } from './components/legal/CguPage'
@@ -25,6 +31,7 @@ import { MentionsLegalesPage } from './components/legal/MentionsLegalesPage'
 import { PrivacyPage } from './components/legal/PrivacyPage'
 import { ProtectedRoute } from './auth/ProtectedRoute'
 import { MeRedirect } from './auth/MeRedirect'
+import { BookingCancelPage } from './components/public/BookingCancelPage'
 import { PublicFormPage } from './components/public/PublicFormPage'
 import { Navigate, Route, Routes } from 'react-router-dom'
 
@@ -39,12 +46,18 @@ function App() {
         <Route path="/reset-password" element={<ResetPasswordPage />} />
         <Route path="/verify-email" element={<VerifyEmailPage />} />
         <Route path="/oauth2/redirect" element={<OAuth2RedirectHandler />} />
+        <Route path="/integrations/calendly/callback" element={<CalendlyOAuthCallbackPage />} />
+        <Route path="/integrations/calendly/switch" element={<CalendlySwitchAccountPage />} />
+        <Route path="/integrations/google-calendar/callback" element={<GoogleCalendarOAuthCallbackPage />} />
+        <Route path="/integrations/stripe/callback" element={<StripeOAuthCallbackPage />} />
+        <Route path="/integrations/form-login/google/callback" element={<FormGoogleLoginOAuthCallbackPage />} />
         <Route path="/me" element={<MeRedirect />} />
 
         <Route path="/dashboard" element={<ProtectedRoute><DashboardPage /></ProtectedRoute>} />
         <Route path="/dashboard/account" element={<ProtectedRoute><AccountPage /></ProtectedRoute>} />
         <Route path="/dashboard/settings" element={<ProtectedRoute><SettingsPage /></ProtectedRoute>} />
         <Route path="/dashboard/analytics" element={<ProtectedRoute><AnalyticsPage /></ProtectedRoute>} />
+        <Route path="/dashboard/bookings" element={<ProtectedRoute><BookingsPage /></ProtectedRoute>} />
 
         <Route path="/dashboard/forms/new/theme" element={<ProtectedRoute><FormThemePage /></ProtectedRoute>} />
         <Route path="/dashboard/forms/new/import/ai" element={<ProtectedRoute><AiImportBuilderPage /></ProtectedRoute>} />
@@ -56,6 +69,8 @@ function App() {
         <Route path="/dashboard/forms/:formId/results" element={<ProtectedRoute><FormResultsPage /></ProtectedRoute>} />
 
         <Route path="/t/:formId" element={<PublicFormPage />} />
+        <Route path="/booking/:formId/cancel/:eventId" element={<BookingCancelPage />} />
+        <Route path="/booking/:formId/manage/:eventId" element={<BookingCancelPage />} />
 
         <Route path="/cgv" element={<CgvPage />} />
         <Route path="/cgu" element={<CguPage />} />

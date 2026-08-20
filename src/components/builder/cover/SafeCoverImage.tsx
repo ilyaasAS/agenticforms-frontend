@@ -1,5 +1,10 @@
-import { useEffect, useState } from 'react'
-import { isMediaProxyUrl, mediaProxyUrl } from '../../../api/mediaApi'
+import { useEffect, useState, type CSSProperties } from 'react'
+import {
+  absoluteMediaUrl,
+  isMediaFileUrl,
+  isMediaProxyUrl,
+  mediaProxyUrl,
+} from '../../../api/mediaApi'
 
 type SafeCoverImageProps = {
   src: string
@@ -7,6 +12,7 @@ type SafeCoverImageProps = {
   className?: string
   /** Conteneur pour mode cover absolu (sidebar). */
   fill?: boolean
+  style?: CSSProperties
   onPermanentError?: () => void
 }
 
@@ -19,13 +25,15 @@ export function SafeCoverImage({
   alt = '',
   className = '',
   fill = false,
+  style,
   onPermanentError,
 }: SafeCoverImageProps) {
-  const [displaySrc, setDisplaySrc] = useState(src)
+  const resolvedSrc = absoluteMediaUrl(src)
+  const [displaySrc, setDisplaySrc] = useState(resolvedSrc)
   const [failed, setFailed] = useState(false)
 
   useEffect(() => {
-    setDisplaySrc(src)
+    setDisplaySrc(absoluteMediaUrl(src))
     setFailed(false)
   }, [src])
 
@@ -46,9 +54,22 @@ export function SafeCoverImage({
       src={displaySrc}
       alt={alt}
       className={fill ? `absolute inset-0 h-full w-full object-cover ${className}` : className}
+      style={style}
       referrerPolicy="no-referrer"
       onError={() => {
-        if (!isMediaProxyUrl(displaySrc) && !isMediaProxyUrl(src)) {
+        const current = displaySrc
+        // data / blob / fichiers déjà hébergés : pas de proxy
+        if (
+          current.startsWith('data:') ||
+          current.startsWith('blob:') ||
+          isMediaFileUrl(current) ||
+          isMediaProxyUrl(current)
+        ) {
+          setFailed(true)
+          onPermanentError?.()
+          return
+        }
+        if (!isMediaProxyUrl(src) && /^https?:\/\//i.test(src)) {
           setDisplaySrc(mediaProxyUrl(src))
           return
         }

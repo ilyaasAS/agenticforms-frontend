@@ -1,6 +1,5 @@
 import { useState, type ReactNode } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { publicFormUrl } from '../../../api/publicFormApi'
 import { useFormEditor } from './FormEditorContext'
 import { FormSettingsModal } from './FormSettingsModal'
 
@@ -77,7 +76,7 @@ export function FormEditorShell({ activeTab, children, rightActions }: FormEdito
             type="button"
             onClick={() => {
               if (form.id_form > 0) {
-                window.open(publicFormUrl(form.id_form), '_blank', 'noopener,noreferrer')
+                navigate(`/t/${form.id_form}?preview=1`)
               }
             }}
             className="hidden rounded-lg border border-slate-200 px-3 py-2 text-sm font-medium text-slate-700 transition hover:bg-slate-50 sm:inline-flex"

@@ -1,4 +1,6 @@
 import type { Calculation, LogicRule } from '../../builder/logic/types'
+import type { FormProgressBarConfig } from '../../builder/progress/FormProgressBarView'
+import type { EndingBlock } from '../../builder/ending/endingTypes'
 import type { FieldSettings, FieldType } from '../../../forms/types'
 
 export type QuestionType =
@@ -28,25 +30,135 @@ export type FormPageType = 'cover' | 'form' | 'ending' | 'review' | 'payment' | 
 
 export type CoverLayoutId = 'centered' | 'split-left' | 'split-right' | 'card'
 
+/** Point focal de l’image de couverture (object-position en % + zoom). */
+export type CoverImagePosition = {
+  x: number
+  y: number
+  /** Zoom (1 = 100 %, 2 = 200 %). */
+  scale: number
+}
+
+export const COVER_IMAGE_SCALE_MIN = 1
+export const COVER_IMAGE_SCALE_MAX = 2
+export const DEFAULT_COVER_IMAGE_SCALE = 1.2
+
+export const DEFAULT_COVER_IMAGE_POSITION: CoverImagePosition = {
+  x: 50,
+  y: 50,
+  scale: DEFAULT_COVER_IMAGE_SCALE,
+}
+
 export type FormPage = {
   id: string
   type: FormPageType
+  /** Contenu affiché (titre couverture, message Merci, etc.). */
   title: string
+  /**
+   * Nom d’onglet (barre du bas) — indépendant du titre de contenu (Fillout).
+   * Si absent : défauts type (« Couverture », …) ou `title` pour les pages formulaire.
+   */
+  navLabel?: string | null
   description?: string
   questions: FormQuestion[]
-  /** Cover: label du bouton Start. */
+  /** Cover: label du bouton CTA. */
   buttonText?: string
-  /** Cover: image affichée au-dessus du titre. */
-  imageAboveTitle?: string | null
-  /** Cover: média pour layouts split / card. */
-  coverMediaUrl?: string | null
+  /** Cover: image / logo au-dessus du titre uniquement. */
+  headerImage?: string | null
+  /** Cover: média des dispositions (split / full background). */
+  coverLayoutMedia?: string | null
+  /** Cover: position focale du média de disposition. */
+  coverImagePosition?: CoverImagePosition | null
   /** Cover: disposition du canvas. */
   customCoverLayout?: CoverLayoutId
+  /** Page de fin (Merci) : type, confettis, redirection, affichage. */
+  endingConfig?: {
+    type: 'page' | 'new_form' | 'redirect'
+    confetti: boolean
+    redirectUrl?: string
+    targetFormId?: string
+    hideIcon?: boolean
+    hideBranding?: boolean
+    hideMainBlock?: boolean
+    showSchedulingDetails?: boolean
+    showPaymentDetails?: boolean
+    blocks?: Array<{
+      id: string
+      type: string
+      label?: string
+      text?: string
+      description?: string
+      url?: string
+      alignment?: 'left' | 'center' | 'right' | 'justify' | 'stretch'
+      level?: 'h1' | 'h2' | 'h3' | 'h4' | 'h5' | 'body'
+      src?: string
+      alt?: string
+      html?: string
+      css?: string
+      allowScripts?: boolean
+      renderInIframe?: boolean
+      buttonText?: string
+      buttonColor?: string
+      openInNewTab?: boolean
+      restartFromPage?: boolean
+      restartPageId?: string
+      borderStyle?: 'solid' | 'dashed' | 'dotted'
+      alertType?: 'info' | 'warning' | 'error' | 'success'
+      halfWidth?: boolean
+      maxHeight?: number
+      hideAlways?: boolean
+      hideConditionMode?: 'show_when' | 'hide_when'
+      visibilityLogic?: import('../../../forms/visibilityLogic').VisibilityGroup | null
+      socialLinks?: Array<{ id: string; platform: string; url: string }>
+      iconStyle?: 'solid' | 'outline' | 'clear'
+    }>
+  }
+  /** Page Révision : relecture des réponses avant envoi. */
+  reviewConfig?: import('../../builder/review/reviewTypes').ReviewConfig
+  /** Page Connexion : vérification e-mail / mot de passe. */
+  loginConfig?: import('../../builder/login/loginTypes').LoginConfig
+  /** Page Paiement : produit et tarification. */
+  paymentConfig?: import('../../builder/payment/paymentTypes').PaymentConfig
+  /** Id d’étape de la barre de progression pour cette page. */
+  progressStepId?: string | null
+  /**
+   * Blocs partagés avec la page de fin (Titre, Bannière, Image…).
+   * Même modèle EndingBlock — pas une copie « champ générique ».
+   */
+  contentBlocks?: EndingBlock[]
+  /** Ordre unifié du canvas : blocs Fin + champs formulaire. */
+  canvasOrder?: Array<{ kind: 'block'; id: string } | { kind: 'field'; id: number }>
 }
 
-export type FormThemeId = 'light' | 'dark' | 'eco' | 'charcoal'
+/** Libellé d’onglet (barre du bas) — indépendant du titre de contenu. */
+export function pageNavLabel(page: FormPage): string {
+  if (page.navLabel?.trim()) return page.navLabel.trim()
+  if (page.type === 'cover') return 'Couverture'
+  if (page.type === 'ending') return 'Merci'
+  if (page.type === 'review') return 'Revoir'
+  if (page.type === 'login') return 'Se connecter'
+  return page.title?.trim() || page.type
+}
 
-/** Statut API (DRAFT / PUBLISHED / ARCHIVED) — miroir local pour l’éditeur. */
+export type FormThemeId =
+  | 'light'
+  | 'dark'
+  | 'eco'
+  | 'charcoal'
+  | 'quiet-sands'
+  | 'crimson'
+  | 'midnight'
+  | 'ocean'
+  | 'lavender'
+  | 'ink'
+  | 'peach'
+  | 'slate-yellow'
+  | 'forest'
+  | 'rose'
+  | 'noir'
+  | 'teal-night'
+  | 'amber-navy'
+  | 'violet'
+
 export type FormLifecycleStatus = 'DRAFT' | 'PUBLISHED' | 'ARCHIVED'
 
 export type FormTheme = {
@@ -81,6 +193,8 @@ export type FormEntity = {
   logicRules: LogicRule[]
   /** Variables calculées. */
   calculations: Calculation[]
+  /** Barre de progression globale (haut de page). */
+  progressBar?: FormProgressBarConfig | null
 }
 
 /** Alias document éditeur (FormDocument). */
@@ -218,13 +332,13 @@ export const formThemes: FormTheme[] = [
   },
   {
     id: 'eco',
-    name: 'Éco-responsable',
-    canvasBg: '#ffffff',
-    textColor: '#0f172a',
-    mutedColor: '#64748b',
+    name: 'Écologique',
+    canvasBg: '#f7f4ef',
+    textColor: '#1c1917',
+    mutedColor: '#78716c',
     inputBg: '#ffffff',
-    inputBorder: '#e2e8f0',
-    buttonBg: '#166534',
+    inputBorder: '#e7e5e4',
+    buttonBg: '#0f766e',
     buttonText: '#ffffff',
   },
   {
@@ -238,10 +352,169 @@ export const formThemes: FormTheme[] = [
     buttonBg: '#2563eb',
     buttonText: '#ffffff',
   },
+  {
+    id: 'quiet-sands',
+    name: 'Sables tranquilles',
+    canvasBg: '#f5f0e8',
+    textColor: '#292524',
+    mutedColor: '#78716c',
+    inputBg: '#ffffff',
+    inputBorder: '#e7e5e4',
+    buttonBg: '#eab308',
+    buttonText: '#1c1917',
+  },
+  {
+    id: 'crimson',
+    name: 'Noir & rouge',
+    canvasBg: '#0a0a0a',
+    textColor: '#fafafa',
+    mutedColor: '#a3a3a3',
+    inputBg: '#171717',
+    inputBorder: '#404040',
+    buttonBg: '#dc2626',
+    buttonText: '#ffffff',
+  },
+  {
+    id: 'midnight',
+    name: 'Minuit',
+    canvasBg: '#020617',
+    textColor: '#f8fafc',
+    mutedColor: '#94a3b8',
+    inputBg: '#0f172a',
+    inputBorder: '#1e293b',
+    buttonBg: '#38bdf8',
+    buttonText: '#0f172a',
+  },
+  {
+    id: 'ocean',
+    name: 'Océan',
+    canvasBg: '#eff6ff',
+    textColor: '#0c4a6e',
+    mutedColor: '#64748b',
+    inputBg: '#ffffff',
+    inputBorder: '#bfdbfe',
+    buttonBg: '#0284c7',
+    buttonText: '#ffffff',
+  },
+  {
+    id: 'lavender',
+    name: 'Lavande',
+    canvasBg: '#f5f3ff',
+    textColor: '#312e81',
+    mutedColor: '#6b7280',
+    inputBg: '#ffffff',
+    inputBorder: '#ddd6fe',
+    buttonBg: '#7c3aed',
+    buttonText: '#ffffff',
+  },
+  {
+    id: 'ink',
+    name: 'Encre',
+    canvasBg: '#111827',
+    textColor: '#f9fafb',
+    mutedColor: '#9ca3af',
+    inputBg: '#1f2937',
+    inputBorder: '#374151',
+    buttonBg: '#f8fafc',
+    buttonText: '#111827',
+  },
+  {
+    id: 'peach',
+    name: 'Pêche',
+    canvasBg: '#fff7ed',
+    textColor: '#431407',
+    mutedColor: '#9a3412',
+    inputBg: '#ffedd5',
+    inputBorder: '#fdba74',
+    buttonBg: '#171717',
+    buttonText: '#ffffff',
+  },
+  {
+    id: 'slate-yellow',
+    name: 'Ardoise jaune',
+    canvasBg: '#ffffff',
+    textColor: '#0f172a',
+    mutedColor: '#64748b',
+    inputBg: '#ffffff',
+    inputBorder: '#e2e8f0',
+    buttonBg: '#facc15',
+    buttonText: '#0f172a',
+  },
+  {
+    id: 'forest',
+    name: 'Forêt',
+    canvasBg: '#ecfdf5',
+    textColor: '#064e3b',
+    mutedColor: '#047857',
+    inputBg: '#ffffff',
+    inputBorder: '#a7f3d0',
+    buttonBg: '#059669',
+    buttonText: '#ffffff',
+  },
+  {
+    id: 'rose',
+    name: 'Rose',
+    canvasBg: '#fff1f2',
+    textColor: '#881337',
+    mutedColor: '#9f1239',
+    inputBg: '#ffffff',
+    inputBorder: '#fecdd3',
+    buttonBg: '#e11d48',
+    buttonText: '#ffffff',
+  },
+  {
+    id: 'noir',
+    name: 'Noir & blanc',
+    canvasBg: '#000000',
+    textColor: '#f5f5f5',
+    mutedColor: '#a3a3a3',
+    inputBg: '#171717',
+    inputBorder: '#262626',
+    buttonBg: '#ffffff',
+    buttonText: '#000000',
+  },
+  {
+    id: 'teal-night',
+    name: 'Nuit turquoise',
+    canvasBg: '#1e2025',
+    textColor: '#f1f5f9',
+    mutedColor: '#94a3b8',
+    inputBg: '#2a2d34',
+    inputBorder: '#3f4450',
+    buttonBg: '#4db6ac',
+    buttonText: '#0f172a',
+  },
+  {
+    id: 'amber-navy',
+    name: 'Marine ambrée',
+    canvasBg: '#1a2236',
+    textColor: '#e2e8f0',
+    mutedColor: '#94a3b8',
+    inputBg: '#243049',
+    inputBorder: '#334155',
+    buttonBg: '#ffb74d',
+    buttonText: '#1a2236',
+  },
+  {
+    id: 'violet',
+    name: 'Violet profond',
+    canvasBg: '#1e1b4b',
+    textColor: '#ede9fe',
+    mutedColor: '#a5b4fc',
+    inputBg: '#312e81',
+    inputBorder: '#4338ca',
+    buttonBg: '#f472b6',
+    buttonText: '#1e1b4b',
+  },
 ]
 
-export function getTheme(id: FormThemeId) {
+export function getTheme(id: FormThemeId | string | null | undefined) {
+  if (!id) return formThemes[0]
   return formThemes.find((theme) => theme.id === id) ?? formThemes[0]
+}
+
+export function isFormThemeId(id: string | null | undefined): id is FormThemeId {
+  return !!id && formThemes.some((theme) => theme.id === id)
 }
 
 export function createBlankForm(
@@ -263,21 +536,24 @@ export function createBlankForm(
     id_agent: 1,
     logicRules: [],
     calculations: [],
+    progressBar: null,
     pages: [
       {
         id: 'cover',
         type: 'cover',
-        title,
+        navLabel: 'Couverture',
+        title: '',
         description: 'Description (optionnel)',
         questions: [],
-        buttonText: 'Start',
+        buttonText: 'Commencer',
         customCoverLayout: 'centered',
-        imageAboveTitle: null,
-        coverMediaUrl: null,
+        headerImage: null,
+        coverLayoutMedia: null,
       },
       {
         id: 'page-1',
         type: 'form',
+        navLabel: 'Page',
         title: 'Page',
         description: '',
         questions: [],
@@ -285,9 +561,20 @@ export function createBlankForm(
       {
         id: 'ending',
         type: 'ending',
+        navLabel: 'Merci',
         title: 'Merci',
         description: 'Créé avec AgenticForms, la façon simple de faire des formulaires puissants.',
         questions: [],
+        endingConfig: {
+          type: 'page',
+          confetti: true,
+          hideIcon: false,
+          hideBranding: false,
+          hideMainBlock: false,
+          showSchedulingDetails: false,
+          showPaymentDetails: false,
+          blocks: [{ id: 'thanks-main', type: 'thanks', label: 'Merci' }],
+        },
       },
     ],
   }
@@ -319,7 +606,7 @@ export const pageTypeOptions: Array<{
   },
   {
     type: 'review',
-    label: 'Révision',
+    label: 'Revoir',
     description: 'Laisser relire la soumission',
     iconBg: 'bg-purple-100 text-purple-600',
   },
@@ -332,7 +619,7 @@ export const pageTypeOptions: Array<{
   {
     type: 'login',
     label: 'Connexion',
-    description: 'Email, mot de passe ou SSO',
+    description: 'E-mail ou mot de passe',
     iconBg: 'bg-emerald-100 text-emerald-600',
   },
   {

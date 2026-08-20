@@ -1,99 +1,236 @@
 import { useMemo, useState } from 'react'
+import { Search } from 'lucide-react'
+
 import {
   CATALOG_MIME,
+  ELEMENT_BADGE_BASE_CLASS,
+  ELEMENT_BADGE_TONE_CLASS,
   ELEMENT_CATALOG,
   ELEMENT_CATEGORIES,
+  ELEMENT_FEATURE_BADGE_CLASS,
   type CatalogElement,
-  type ElementCategoryId,
+  type ElementCatalogSection,
 } from './elementCatalog'
 
 type ElementsPanelProps = {
   onInsert: (element: CatalogElement) => void
+  categoryIds?: Array<(typeof ELEMENT_CATEGORIES)[number]['id']>
+  elementSections?: ElementCatalogSection[]
+  excludePageFeatures?: boolean
+  embedded?: boolean
 }
 
-export function ElementsPanel({ onInsert }: ElementsPanelProps) {
-  const [query, setQuery] = useState('')
-  const [openCategory, setOpenCategory] = useState<ElementCategoryId | 'all'>('frequent')
+function catalogElementById(id: string): CatalogElement | undefined {
+  return ELEMENT_CATALOG.find((item) => item.id === id)
+}
 
-  const filtered = useMemo(() => {
-    const q = query.trim().toLowerCase()
-    return ELEMENT_CATALOG.filter((item) => {
-      if (openCategory !== 'all' && item.category !== openCategory) return false
-      if (!q) return true
-      return item.label.toLowerCase().includes(q) || item.id.includes(q)
-    })
-  }, [openCategory, query])
+function resolveCatalogSections(
+  categoryIds: Array<(typeof ELEMENT_CATEGORIES)[number]['id']> | undefined,
+  elementSections: ElementCatalogSection[] | undefined,
+  excludePageFeatures: boolean,
+  query: string,
+): Array<{ label: string; items: CatalogElement[] }> {
+  const q = query.trim().toLowerCase()
+  const matchesQuery = (item: CatalogElement) =>
+    !q || item.label.toLowerCase().includes(q) || item.id.includes(q)
+  const matchesFeature = (item: CatalogElement) =>
+    !excludePageFeatures || !item.pageFeature
+
+  if (elementSections?.length) {
+    return elementSections
+      .map((section) => ({
+        label: section.label,
+        items: section.elementIds
+          .map((id) => catalogElementById(id))
+          .filter((item): item is CatalogElement => Boolean(item))
+          .filter(matchesFeature)
+          .filter(matchesQuery),
+      }))
+      .filter((section) => section.items.length > 0)
+  }
+
+  const allowedCategories = categoryIds ?? ELEMENT_CATEGORIES.map((category) => category.id)
+  return ELEMENT_CATEGORIES.filter((category) => allowedCategories.includes(category.id))
+    .map((category) => ({
+      label: category.label,
+      items: ELEMENT_CATALOG.filter((item) => {
+        if (item.category !== category.id) return false
+        if (!matchesFeature(item)) return false
+        return matchesQuery(item)
+      }),
+    }))
+    .filter((category) => category.items.length > 0)
+}
+
+function ElementBadge({
+  element,
+  variant = 'grid',
+}: {
+  element: CatalogElement
+  variant?: 'grid' | 'row'
+}) {
+  const toneClass = ELEMENT_BADGE_TONE_CLASS[element.badgeTone]
+  const sizeClass =
+    variant === 'row' ? ELEMENT_FEATURE_BADGE_CLASS : ELEMENT_BADGE_BASE_CLASS
+  const badgeClass = `${sizeClass} ${toneClass}`
+  const iconSize = variant === 'row' ? 16 : 18
+
+  if (element.badgeTone === 'heading' || element.id === 'h1') {
+    return (
+      <span className={`${badgeClass} text-xs font-bold`} aria-hidden>
+        H1
+      </span>
+    )
+  }
+
+  const Icon = element.icon
+  if (!Icon) {
+    return (
+      <span className={`${badgeClass} text-[11px] font-bold`} aria-hidden>
+        {element.label[0]}
+      </span>
+    )
+  }
+
+  return (
+    <span className={badgeClass} aria-hidden>
+      <Icon size={iconSize} strokeWidth={2} />
+    </span>
+  )
+}
+
+export function ElementsPanel({
+  onInsert,
+  categoryIds,
+  elementSections,
+  excludePageFeatures = false,
+  embedded = false,
+}: ElementsPanelProps) {
+  const [query, setQuery] = useState('')
+
+  const filteredByCategory = useMemo(
+    () => resolveCatalogSections(categoryIds, elementSections, excludePageFeatures, query),
+    [categoryIds, elementSections, excludePageFeatures, query],
+  )
+
+  const catalog = (
+      <div className={embedded ? 'pb-2' : 'min-h-0 flex-1 overflow-y-auto px-4 pb-5'}>
+        {filteredByCategory.map((category) => (
+          <section key={category.label}>
+            <p className="mt-5 mb-3 text-[11px] font-bold tracking-wider text-gray-400 uppercase">
+              {category.label}
+            </p>
+            <div
+              className={
+                category.items.some((item) => item.fullWidth)
+                  ? 'flex flex-col gap-2'
+                  : 'grid grid-cols-3 gap-2.5'
+              }
+            >
+              {category.items.map((element) => {
+                const isFeature = Boolean(element.fullWidth)
+                const clickOnly = Boolean(element.pageFeature)
+                return (
+                  <div
+                    key={element.id}
+                    role="button"
+                    tabIndex={0}
+                    draggable={!clickOnly}
+                    onDragStart={
+                      clickOnly
+                        ? undefined
+                        : (event) => {
+                            event.stopPropagation()
+                            try {
+                              event.dataTransfer.clearData()
+                            } catch {
+                              // ignore
+                            }
+                            event.dataTransfer.setData('text/plain', element.id)
+                            event.dataTransfer.setData(CATALOG_MIME, element.id)
+                            event.dataTransfer.effectAllowed = 'copy'
+                          }
+                    }
+                    onClick={() => onInsert(element)}
+                    onKeyDown={(event) => {
+                      if (event.key === 'Enter' || event.key === ' ') {
+                        event.preventDefault()
+                        onInsert(element)
+                      }
+                    }}
+                    title={
+                      clickOnly
+                        ? `${element.label} — cliquez pour ajouter (fixe en haut de page)`
+                        : `${element.label} — cliquez ou glissez vers la page`
+                    }
+                    className={
+                      isFeature
+                        ? `flex w-full items-center gap-3 rounded-xl border border-[#e5e7eb] bg-white px-3 py-2.5 text-left shadow-[0_1px_2px_rgba(15,23,42,0.04)] transition select-none hover:border-slate-300 hover:shadow-sm ${
+                            clickOnly
+                              ? 'cursor-pointer'
+                              : 'cursor-grab active:cursor-grabbing'
+                          }`
+                        : `flex min-h-[4.75rem] flex-col items-center justify-center gap-1.5 rounded-xl border border-gray-100 bg-white px-1.5 py-3 text-center shadow-xs transition select-none hover:border-[#2563eb] hover:shadow-sm ${
+                            clickOnly
+                              ? 'cursor-pointer'
+                              : 'cursor-grab active:cursor-grabbing'
+                          }`
+                    }
+                  >
+                    <ElementBadge
+                      element={element}
+                      variant={isFeature ? 'row' : 'grid'}
+                    />
+                    <span
+                      className={
+                        isFeature
+                          ? 'min-w-0 flex-1 truncate text-[13px] leading-snug font-medium text-slate-800'
+                          : 'max-w-full px-0.5 text-[11px] leading-tight font-semibold text-gray-800'
+                      }
+                    >
+                      {element.label}
+                    </span>
+                  </div>
+                )
+              })}
+            </div>
+          </section>
+        ))}
+
+        {filteredByCategory.length === 0 ? (
+          <p className="py-8 text-center text-xs text-slate-400">Aucun élément trouvé.</p>
+        ) : null}
+      </div>
+  )
+
+  if (embedded) {
+    return catalog
+  }
 
   return (
     <aside className="flex h-full w-full flex-col bg-white">
-      <div className="border-b border-slate-100 px-3 py-3">
-        <p className="text-xs font-semibold uppercase tracking-wide text-slate-400">Elements</p>
-        <input
-          value={query}
-          onChange={(event) => setQuery(event.target.value)}
-          placeholder="Search…"
-          className="mt-2 w-full rounded-lg border border-slate-200 px-2.5 py-1.5 text-sm outline-none focus:border-[#2563eb]"
-        />
+      <div className="border-b border-gray-200 px-4 py-3">
+        <div className="relative">
+          <Search
+            size={15}
+            strokeWidth={2}
+            className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-slate-400"
+            aria-hidden
+          />
+          <input
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+            placeholder="Rechercher des champs..."
+            className="w-full rounded-xl border border-gray-200 bg-white py-2 pr-3 pl-9 text-sm text-slate-800 outline-none placeholder:text-slate-400 focus:border-[#2563eb] focus:ring-2 focus:ring-[#2563eb]/15"
+          />
+        </div>
       </div>
 
-      <div className="flex gap-1 overflow-x-auto border-b border-slate-100 px-2 py-2">
-        <button
-          type="button"
-          onClick={() => setOpenCategory('all')}
-          className={`shrink-0 rounded-full px-2.5 py-1 text-[11px] font-medium ${
-            openCategory === 'all' ? 'bg-slate-900 text-white' : 'bg-slate-100 text-slate-600'
-          }`}
-        >
-          All
-        </button>
-        {ELEMENT_CATEGORIES.map((cat) => (
-          <button
-            key={cat.id}
-            type="button"
-            onClick={() => setOpenCategory(cat.id)}
-            className={`shrink-0 rounded-full px-2.5 py-1 text-[11px] font-medium ${
-              openCategory === cat.id ? 'bg-slate-900 text-white' : 'bg-slate-100 text-slate-600'
-            }`}
-          >
-            {cat.label.split(' ')[0]}
-          </button>
-        ))}
-      </div>
+      {catalog}
 
-      <div className="flex-1 space-y-1 overflow-y-auto p-2">
-        {filtered.map((element) => (
-          <button
-            key={element.id}
-            type="button"
-            draggable
-            onDragStart={(event) => {
-              event.dataTransfer.setData(CATALOG_MIME, element.id)
-              event.dataTransfer.effectAllowed = 'copy'
-            }}
-            onClick={() => onInsert(element)}
-            className="flex w-full cursor-grab items-start gap-2 rounded-lg border border-transparent px-2.5 py-2 text-left transition hover:border-slate-200 hover:bg-slate-50 active:cursor-grabbing"
-          >
-            <span className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-slate-100 text-[11px] font-bold text-slate-600">
-              {element.label[0]}
-            </span>
-            <span className="min-w-0">
-              <span className="block truncate text-sm font-medium text-slate-800">{element.label}</span>
-              {element.stub ? (
-                <span className="text-[10px] font-medium uppercase tracking-wide text-amber-600">
-                  Stub
-                </span>
-              ) : (
-                <span className="text-[10px] text-slate-400">{element.fieldType}</span>
-              )}
-            </span>
-          </button>
-        ))}
-        {filtered.length === 0 ? (
-          <p className="px-2 py-6 text-center text-xs text-slate-400">Aucun élément</p>
-        ) : null}
-      </div>
-      <p className="border-t border-slate-100 px-3 py-2 text-[10px] text-slate-400">
-        Glissez un élément dans la zone d’édition, ou cliquez pour l’ajouter.
+      <p className="border-t border-gray-200 px-4 py-2.5 text-[10px] text-slate-400">
+        Glissez un élément dans la zone d’édition, ou cliquez pour l’ajouter. La barre de
+        progression s’ajoute uniquement au clic (fixe en haut).
       </p>
     </aside>
   )

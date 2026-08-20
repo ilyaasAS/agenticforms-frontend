@@ -1,6 +1,7 @@
 import { Link } from 'react-router-dom'
 import type { FormResultsField, FormSubmissionRow } from '../../../../forms/types'
 import { answerFor, formatSubmittedAt } from './resultsAnalytics'
+import { AnswerDisplay } from './AnswerDisplay'
 
 type SubmissionsTableProps = {
   formId: number
@@ -9,6 +10,8 @@ type SubmissionsTableProps = {
 }
 
 export function SubmissionsTable({ formId, fields, submissions }: SubmissionsTableProps) {
+  const showRespondentEmail = submissions.some((row) => row.respondentEmail?.trim())
+
   if (submissions.length === 0) {
     return (
       <div className="flex flex-1 items-center justify-center rounded-xl border border-dashed border-slate-300 bg-white p-8 text-center">
@@ -37,12 +40,20 @@ export function SubmissionsTable({ formId, fields, submissions }: SubmissionsTab
               <th className="whitespace-nowrap px-4 py-3 font-semibold text-slate-700">
                 Date de soumission
               </th>
+              {showRespondentEmail ? (
+                <th className="whitespace-nowrap px-4 py-3 font-semibold text-slate-700">
+                  E-mail connexion
+                </th>
+              ) : null}
               {fields.map((field) => (
                 <th
                   key={field.id}
                   className="whitespace-nowrap px-4 py-3 font-semibold text-slate-700"
                 >
                   {field.label}
+                  {field.removed ? (
+                    <span className="ml-1 font-normal text-slate-400">(retiré)</span>
+                  ) : null}
                 </th>
               ))}
             </tr>
@@ -53,18 +64,22 @@ export function SubmissionsTable({ formId, fields, submissions }: SubmissionsTab
                 key={row.id}
                 className="border-b border-slate-100 transition hover:bg-slate-50/80"
               >
-                <td className="whitespace-nowrap px-4 py-3 text-slate-600">
+                <td className="whitespace-nowrap px-4 py-3 align-top text-slate-600">
                   {formatSubmittedAt(row.submittedAt)}
                 </td>
+                {showRespondentEmail ? (
+                  <td className="whitespace-nowrap px-4 py-3 align-top text-slate-600">
+                    {row.respondentEmail?.trim() || '—'}
+                  </td>
+                ) : null}
                 {fields.map((field) => {
-                  const value = answerFor(row, field.id) || '—'
+                  const value = answerFor(row, field.id)
                   return (
                     <td
                       key={`${row.id}-${field.id}`}
-                      className="max-w-[240px] truncate px-4 py-3 text-slate-800"
-                      title={value}
+                      className="max-w-[320px] px-4 py-3 align-top text-slate-800"
                     >
-                      {value}
+                      <AnswerDisplay field={field} value={value} />
                     </td>
                   )
                 })}

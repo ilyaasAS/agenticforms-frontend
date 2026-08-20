@@ -1,10 +1,12 @@
 import { apiRequest } from './client'
 import type {
   CalculationApi,
+  FieldSettings,
   FieldType,
   FormPageApi,
   FormStatus,
   LogicRuleApi,
+  ProgressBarConfigApi,
 } from '../forms/types'
 
 export type PublicFormField = {
@@ -16,6 +18,7 @@ export type PublicFormField = {
   options: string[]
   placeholder: string | null
   uiComponent?: string | null
+  settings?: FieldSettings | null
 }
 
 export type PublicForm = {
@@ -27,12 +30,17 @@ export type PublicForm = {
   logicRules?: LogicRuleApi[]
   calculations?: CalculationApi[]
   pages?: FormPageApi[]
+  themeId?: string | null
+  progressBar?: ProgressBarConfigApi | null
   updatedAt: string
 }
 
 export type SubmitFormPayload = {
   answers: Array<{ fieldId: number; value: string | null }>
   sessionId?: string
+  urlParams?: Record<string, string>
+  /** E-mail vérifié sur la page Connexion (si applicable). */
+  respondentEmail?: string
 }
 
 export type SubmissionResult = {
@@ -46,6 +54,7 @@ export type UpsertFormSessionPayload = {
   lastFieldId?: number | null
   answers: Array<{ fieldId: number; value: string | null }>
   status?: 'IN_PROGRESS' | 'COMPLETED' | 'ABANDONED'
+  respondentEmail?: string
 }
 
 export type FormSessionResult = {
@@ -68,6 +77,27 @@ export function publicFormUrl(formId: number): string {
 
 export function getPublicForm(formId: number): Promise<PublicForm> {
   return apiRequest<PublicForm>(`/v1/public/forms/${formId}`, { auth: false })
+}
+
+export type PublicPickerRecord = {
+  submissionId: number
+  formId: number
+  label: string
+  fields?: Array<{ label: string; value: string }>
+}
+
+export type PublicPickerRecordsResponse = {
+  records: PublicPickerRecord[]
+}
+
+export function listPublicPickerRecords(
+  formId: number,
+  fieldId: number,
+): Promise<PublicPickerRecordsResponse> {
+  return apiRequest<PublicPickerRecordsResponse>(
+    `/v1/public/forms/${formId}/fields/${fieldId}/records`,
+    { auth: false },
+  )
 }
 
 export function upsertPublicFormSession(
@@ -116,4 +146,84 @@ export function clearPublicSessionId(formId: number) {
   } catch {
     // ignore
   }
+}
+
+export function setPublicSessionId(formId: number, sessionId: string) {
+  try {
+    sessionStorage.setItem(`af_form_session_${formId}`, sessionId.trim())
+  } catch {
+    // ignore
+  }
+}
+
+export type FormLoginResumeStatus = {
+  showResumePrompt: boolean
+  submissionBlocked: boolean
+  singleSubmissionLimit: boolean
+  allowEditResponses: boolean
+  allowNewSubmission: boolean
+  limitTitle: string | null
+  limitSubtitle: string | null
+  hasInProgressSession: boolean
+  inProgressSessionId: string | null
+  inProgressLastFieldId: number | null
+  inProgressUpdatedAt: string | null
+  inProgressAnswers: Record<string, string>
+  hasCompletedSubmission: boolean
+  completedSubmissionId: number | null
+  completedSubmittedAt: string | null
+  completedAnswers: Record<string, string>
+}
+
+export function checkFormLoginResumeStatus(
+  formId: number,
+  email: string,
+): Promise<FormLoginResumeStatus> {
+  return apiRequest<FormLoginResumeStatus>(`/v1/public/forms/${formId}/login/resume-status`, {
+    method: 'POST',
+    body: { email: email.trim().toLowerCase() },
+    auth: false,
+  })
+}
+
+export function abandonFormLoginProgress(formId: number, email: string): Promise<void> {
+  return apiRequest<void>(`/v1/public/forms/${formId}/login/abandon-progress`, {
+    method: 'POST',
+    body: { email: email.trim().toLowerCase() },
+    auth: false,
+  })
+}
+
+export function sendFormLoginCode(formId: number, email: string): Promise<void> {
+  return apiRequest<void>(`/v1/public/forms/${formId}/login/send-code`, {
+    method: 'POST',
+    body: { email },
+    auth: false,
+  })
+}
+
+export function verifyFormLoginCode(
+  formId: number,
+  email: string,
+  code: string,
+): Promise<{ verified: boolean; email: string }> {
+  return apiRequest<{ verified: boolean; email: string }>(
+    `/v1/public/forms/${formId}/login/verify`,
+    {
+      method: 'POST',
+      body: { email, code },
+      auth: false,
+    },
+  )
+}
+
+export function verifyFormLoginPassword(
+  formId: number,
+  password: string,
+): Promise<{ verified: boolean }> {
+  return apiRequest<{ verified: boolean }>(`/v1/public/forms/${formId}/login/verify-password`, {
+    method: 'POST',
+    body: { password },
+    auth: false,
+  })
 }
