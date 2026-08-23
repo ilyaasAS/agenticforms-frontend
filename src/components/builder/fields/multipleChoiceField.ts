@@ -29,7 +29,7 @@ export function allowOtherOption(
   return settings?.allowOther === true
 }
 
-export function useCustomOptionValues(
+export function hasCustomOptionValues(
   settings: FieldSettings | null | undefined,
 ): boolean {
   return settings?.customValues === true
@@ -47,7 +47,7 @@ export function resolveOptionSubmitValue(
   options: string[],
   settings: FieldSettings | null | undefined,
 ): string {
-  if (!useCustomOptionValues(settings)) return optionLabel
+  if (!hasCustomOptionValues(settings)) return optionLabel
   const values = settings?.optionValues ?? []
   const index = options.indexOf(optionLabel)
   if (index >= 0 && values[index]?.trim()) return values[index]!.trim()

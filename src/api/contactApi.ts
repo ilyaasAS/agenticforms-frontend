@@ -54,3 +54,7 @@ export function replyToContactMessage(id: string, body: string): Promise<Contact
     body: { body },
   })
 }
+
+export function deleteContactMessage(id: string): Promise<void> {
+  return apiRequest<void>(`/v1/admin/contact-messages/${id}`, { method: 'DELETE' })
+}

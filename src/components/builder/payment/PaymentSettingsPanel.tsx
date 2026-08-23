@@ -215,7 +215,7 @@ export function PaymentSettingsPanel({
     if (next.length !== config.paymentMethods.length) {
       onChange({ paymentMethods: next })
     }
-  }, [config.currency]) // eslint-disable-line react-hooks/exhaustive-deps — prune when devise change
+  }, [config.currency]) // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
     <div className="flex h-full min-h-0 flex-col bg-slate-50">

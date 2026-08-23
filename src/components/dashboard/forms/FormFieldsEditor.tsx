@@ -340,6 +340,7 @@ export function FormFieldsEditor({
   onInsertCatalogAt,
   onChangeFieldCatalog,
 }: FormFieldsEditorProps) {
+  void _settingsOpen
   const { questions: rawQuestions, form, addField, updateField, deleteField, moveFieldToIndex } =
     useFormEditor()
   const questions = useMemo((): FormQuestion[] => {

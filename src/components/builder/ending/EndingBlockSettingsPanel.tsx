@@ -2001,6 +2001,7 @@ export function EndingBlockSettingsPanel({
   onMoveBlock,
   onDeleteBlock,
 }: EndingBlockSettingsPanelProps) {
+  void _questions
   void _onSelectBlock
   const config = normalizeEndingConfig(endingConfig)
   const blocks = config.blocks ?? []

@@ -9,6 +9,9 @@ export type DashboardForm = {
   fieldCount: number
   modifiedAgo: string
   updatedAt: string
+  scheduling: boolean
+  /** Lien public copiable uniquement si le formulaire a déjà été publié. */
+  published: boolean
 }
 
 export function toDashboardForm(summary: FormSummary): DashboardForm {
@@ -20,6 +23,8 @@ export function toDashboardForm(summary: FormSummary): DashboardForm {
     fieldCount: summary.fieldCount,
     modifiedAgo: formatModifiedAgo(summary.updatedAt),
     updatedAt: summary.updatedAt,
+    scheduling: Boolean(summary.scheduling),
+    published: summary.status === 'PUBLISHED',
   }
 }
 

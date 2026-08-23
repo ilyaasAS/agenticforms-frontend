@@ -10,6 +10,8 @@ import {
   type ThemeAiImage,
 } from './formData'
 import { useFormEditor } from './FormEditorContext'
+import { ComingSoonBadge } from '../create/ComingSoonGate'
+import { SHOW_AI_FEATURES } from '../cdaUiFlags'
 
 type ThemeMode = 'preset' | 'ai'
 
@@ -93,17 +95,24 @@ export function FormThemePage() {
           <aside className="w-64 shrink-0 overflow-y-auto border-r border-slate-100 p-4">
             <button
               type="button"
+              disabled={!SHOW_AI_FEATURES}
+              title={!SHOW_AI_FEATURES ? 'Bientôt disponible' : undefined}
+              aria-label={!SHOW_AI_FEATURES ? 'Créer un thème avec l’IA — bientôt disponible' : undefined}
               onClick={() => {
+                if (!SHOW_AI_FEATURES) return
                 setMode('ai')
                 setSelectedImage(null)
               }}
-              className={`mb-4 flex w-full items-center justify-center gap-2 rounded-xl border px-3 py-2.5 text-sm font-medium transition ${
-                mode === 'ai'
-                  ? 'border-violet-500 bg-violet-50 text-violet-700 ring-2 ring-violet-200'
-                  : 'border-violet-300 text-violet-700 hover:bg-violet-50'
+              className={`mb-4 flex w-full flex-col items-center justify-center gap-1.5 rounded-xl border px-3 py-2.5 text-sm font-medium transition ${
+                !SHOW_AI_FEATURES
+                  ? 'cursor-not-allowed border-slate-200 text-slate-400'
+                  : mode === 'ai'
+                    ? 'border-violet-500 bg-violet-50 text-violet-700 ring-2 ring-violet-200'
+                    : 'border-violet-300 text-violet-700 hover:bg-violet-50'
               }`}
             >
-              ✦ Créer un thème avec l&apos;IA
+              {!SHOW_AI_FEATURES ? <ComingSoonBadge /> : null}
+              <span>✦ Créer un thème avec l&apos;IA</span>
             </button>
 
             <div className="space-y-3">

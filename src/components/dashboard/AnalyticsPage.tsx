@@ -1,5 +1,4 @@
 import { useMemo, useState } from 'react'
-import { DashboardLayout } from './DashboardLayout'
 import {
   formAnalyticsList,
   getAnalyticsByFormId,
@@ -34,17 +33,14 @@ export function AnalyticsPage() {
 
   if (!analytics) {
     return (
-      <DashboardLayout>
-        <main className="flex-1 px-5 py-8 sm:px-8 lg:px-10">
-          <p className="text-slate-500">Aucune donnée disponible.</p>
-        </main>
-      </DashboardLayout>
+      <main className="flex-1 px-5 py-8 sm:px-8 lg:px-10">
+        <p className="text-slate-500">Aucune donnée disponible.</p>
+      </main>
     )
   }
 
   return (
-    <DashboardLayout>
-      <main className="flex-1 px-5 py-8 sm:px-8 lg:px-10">
+    <main className="flex-1 px-5 py-8 sm:px-8 lg:px-10">
         <div className="mx-auto max-w-5xl">
           <h1 className="text-2xl font-semibold text-slate-900 sm:text-3xl">
             Analyses & Réponses
@@ -131,6 +127,5 @@ export function AnalyticsPage() {
           </section>
         </div>
       </main>
-    </DashboardLayout>
   )
 }

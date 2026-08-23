@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { SHOW_CREATE_APP_AND_DATABASE } from '../cdaUiFlags'
 import { PlusIcon } from '../DashboardIcons'
 import { useHeroPrompt } from '../HeroPromptContext'
 import { useCreateFlow } from './CreateFlowContext'
@@ -35,6 +36,13 @@ const createOptions = [
     iconBg: 'bg-rose-100 text-rose-700',
   },
 ] as const
+
+const visibleCreateOptions = createOptions.filter((option) => {
+  if (!SHOW_CREATE_APP_AND_DATABASE && (option.id === 'app' || option.id === 'database')) {
+    return false
+  }
+  return true
+})
 
 type CreateButtonProps = {
   className?: string
@@ -114,7 +122,7 @@ export function CreateButton({ className = '', onMenuToggle }: CreateButtonProps
           role="menu"
           className="absolute left-0 top-[calc(100%+0.5rem)] z-40 w-full min-w-[220px] overflow-hidden rounded-xl border border-slate-200 bg-white py-1.5 shadow-lg"
         >
-          {createOptions.map(({ id, label, icon: Icon, iconBg }) => (
+          {visibleCreateOptions.map(({ id, label, icon: Icon, iconBg }) => (
             <button
               key={id}
               type="button"

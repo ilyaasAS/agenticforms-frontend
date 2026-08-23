@@ -85,7 +85,7 @@ export function parseCurrencyAmount(raw: string | null | undefined): number | nu
   if (!raw?.trim()) return null
   const cleaned = raw
     .trim()
-    .replace(/[^\d,.\-]/g, '')
+    .replace(/[^\d,.-]/g, '')
     .replace(/\s/g, '')
   if (!cleaned || cleaned === '-' || cleaned === '.' || cleaned === ',') return null
   // Si virgule et point : dernier séparateur = décimal

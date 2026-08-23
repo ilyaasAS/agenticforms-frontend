@@ -59,6 +59,7 @@ export type FormSummary = {
   createdById: number | null
   createdAt: string
   updatedAt: string
+  scheduling?: boolean
 }
 
 export type AddressSubfield = 'address' | 'address2' | 'city' | 'state' | 'zip' | 'country'

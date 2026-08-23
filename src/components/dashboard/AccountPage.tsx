@@ -5,7 +5,6 @@ import { toUserFacingErrorMessage } from '../../api/client'
 import { ApiError } from '../../auth/types'
 import { setOAuthReturnPath, useAuth } from '../../auth/AuthContext'
 import { displayNameFromUser, formatRoleLabel } from '../../auth/userDisplay'
-import { DashboardLayout } from './DashboardLayout'
 import { ConfirmActionModal } from '../ui/ConfirmActionModal'
 
 const BACKEND_URL = (import.meta.env.VITE_BACKEND_URL as string | undefined)?.replace(/\/$/, '')
@@ -492,8 +491,7 @@ function DangerZoneSection() {
 
 export function AccountPage() {
   return (
-    <DashboardLayout>
-      <main className="flex-1 px-5 py-8 sm:px-8 lg:px-10">
+    <main className="flex-1 px-5 py-8 sm:px-8 lg:px-10">
         <div className="mx-auto max-w-3xl">
           <h1 className="text-2xl font-semibold text-slate-900 sm:text-3xl">Mon Compte</h1>
           <p className="mt-2 text-sm text-slate-500">
@@ -507,7 +505,6 @@ export function AccountPage() {
             <DangerZoneSection />
           </div>
         </div>
-      </main>
-    </DashboardLayout>
+    </main>
   )
 }

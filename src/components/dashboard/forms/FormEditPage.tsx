@@ -130,9 +130,11 @@ import {
 } from '../../builder/progress/FormProgressBarView'
 import { ProgressBarSettingsPanel } from '../../builder/progress/ProgressBarSettingsPanel'
 import { useWorkspace } from '../../../workspace/WorkspaceContext'
+import { ComingSoonBadge } from '../create/ComingSoonGate'
+import { SHOW_AI_FEATURES } from '../cdaUiFlags'
 
 /** Chat agent ouvert via le bouton « Agent IA » sous Thème (style Fillout). */
-const AGENT_CHAT_ENABLED = true
+const AGENT_CHAT_ENABLED = SHOW_AI_FEATURES
 
 const MOVE_ELEMENT_PAGE_TYPES = new Set(['form', 'scheduling', 'review'])
 
@@ -300,7 +302,7 @@ function secondaryPageHint(type: FormPageType): { title: string; body: string } 
 export function FormEditPage() {
   const navigate = useNavigate()
   const [searchParams, setSearchParams] = useSearchParams()
-  const { activeWorkspaceId, members } = useWorkspace()
+  const { members } = useWorkspace()
   const { user } = useAuth()
   const {
     formId,
@@ -337,6 +339,7 @@ export function FormEditPage() {
     deleteField,
     questions,
     persistPages,
+    formWorkspaceId,
   } = useFormDocument()
   const [showRename, setShowRename] = useState(false)
   const [showPageMenu, setShowPageMenu] = useState(false)
@@ -719,7 +722,7 @@ export function FormEditPage() {
     prevMeta: typeof schedulingMeta,
     sourceMeta: typeof schedulingMeta,
   ) {
-    if (!activeWorkspaceId || !formId || prevMeta.provider !== 'native') return
+    if (!formWorkspaceId || !formId || prevMeta.provider !== 'native') return
     const sharedKeys: Array<keyof typeof schedulingMeta> = [
       'availabilitySchedules',
       'availabilitySchedule',
@@ -745,12 +748,12 @@ export function FormEditPage() {
     ]
 
     try {
-      const forms = await listForms(activeWorkspaceId)
+      const forms = await listForms(formWorkspaceId)
       await Promise.all(
         forms
           .filter((item) => item.id !== formId)
           .map(async (summary) => {
-            const detail = await getForm(activeWorkspaceId, summary.id)
+            const detail = await getForm(formWorkspaceId, summary.id)
             if (!detail.pages?.length) return
             let touched = false
             const nextPages = detail.pages.map((page) => {
@@ -767,7 +770,7 @@ export function FormEditPage() {
               return { ...page, description: nextDescription }
             })
             if (!touched) return
-            await updateForm(activeWorkspaceId, summary.id, { pages: nextPages })
+            await updateForm(formWorkspaceId, summary.id, { pages: nextPages })
           }),
       )
     } catch {
@@ -1720,9 +1723,11 @@ export function FormEditPage() {
     if (next.get('agent') === '1') {
       next.delete('agent')
       changed = true
-      setLeftPanel('agent')
-      setAgentHighlighted(true)
-      requestAnimationFrame(() => agentInputRef.current?.focus())
+      if (SHOW_AI_FEATURES) {
+        setLeftPanel('agent')
+        setAgentHighlighted(true)
+        requestAnimationFrame(() => agentInputRef.current?.focus())
+      }
     }
     if (changed) setSearchParams(next, { replace: true })
   }, [searchParams, setSearchParams])
@@ -1888,7 +1893,7 @@ export function FormEditPage() {
                 <LoginSettingsPanel
                   config={loginConfig}
                   formId={formId}
-                  workspaceId={activeWorkspaceId}
+                  workspaceId={formWorkspaceId}
                   onChange={(patch) => {
                     updatePage(activePage.id, {
                       loginConfig: { ...loginConfig, ...patch },
@@ -2191,7 +2196,7 @@ export function FormEditPage() {
                 if (element) void handleInsertElement(element)
               }}
             >
-              <div className="absolute left-4 top-4 z-20 flex w-[7.75rem] flex-col gap-2">
+              <div className="absolute left-4 top-4 z-20 flex w-36 flex-col gap-2">
             <button
               type="button"
                   onClick={() => {
@@ -2213,7 +2218,9 @@ export function FormEditPage() {
             </button>
                 <button
                   type="button"
+                  disabled={!SHOW_AI_FEATURES}
                   onClick={() => {
+                    if (!SHOW_AI_FEATURES) return
                     if (leftPanel === 'agent') {
                       setLeftPanel('elements')
                       return
@@ -2221,20 +2228,29 @@ export function FormEditPage() {
                     setLeftPanel('agent')
                     setAgentHighlighted(true)
                   }}
-                  className={`inline-flex w-full items-center justify-center gap-2 rounded-full border px-3.5 py-2 text-sm font-medium shadow-md transition-colors ${
-                    leftPanel === 'agent'
-                      ? 'border-[#2563eb] bg-white text-[#2563eb]'
-                      : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+                  className={`inline-flex w-full flex-col items-center justify-center gap-1 rounded-2xl border px-2.5 py-2 text-sm font-medium shadow-md transition-colors ${
+                    !SHOW_AI_FEATURES
+                      ? 'cursor-not-allowed border-slate-200 bg-white text-slate-400'
+                      : leftPanel === 'agent'
+                        ? 'border-[#2563eb] bg-white text-[#2563eb]'
+                        : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
                   }`}
                   title={
-                    leftPanel === 'agent' ? 'Fermer l’agent de formulaire' : 'Ouvrir l’agent de formulaire'
+                    !SHOW_AI_FEATURES
+                      ? 'Bientôt disponible'
+                      : leftPanel === 'agent'
+                        ? 'Fermer l’agent de formulaire'
+                        : 'Ouvrir l’agent de formulaire'
                   }
-                  aria-label="Agent IA"
+                  aria-label={!SHOW_AI_FEATURES ? 'Agent IA — bientôt disponible' : 'Agent IA'}
                   aria-pressed={leftPanel === 'agent'}
                 >
-                  <Bot size={16} className="text-[#2563eb]" />
-                  Agent IA
-            </button>
+                  {!SHOW_AI_FEATURES ? <ComingSoonBadge /> : null}
+                  <span className="inline-flex items-center gap-1.5">
+                    <Bot size={16} className={SHOW_AI_FEATURES ? 'text-[#2563eb]' : 'text-slate-400'} />
+                    Agent IA
+                  </span>
+                </button>
           </div>
 
               {form.backgroundImage && !isCoverPage ? (
@@ -2876,7 +2892,7 @@ export function FormEditPage() {
           <FieldSettingsSidebar
             question={selectedQuestion}
             isSaving={isSaving}
-            workspaceId={activeWorkspaceId}
+            workspaceId={formWorkspaceId}
             currentFormId={formId}
             onClose={() => setSettingsOpen(false)}
             onUpdate={async (fieldId, payload) => {

@@ -1,3 +1,4 @@
+import { SHOW_DASHBOARD_HERO } from './cdaUiFlags'
 import { creationTypes, promptPlaceholders } from './dashboardData'
 import { DatabaseHeroToolbar, DefaultHeroToolbar } from './DashboardHeroToolbar'
 import { useHeroPrompt } from './HeroPromptContext'
@@ -6,6 +7,9 @@ import { useCreateFlow } from './create/CreateFlowContext'
 export function DashboardHero() {
   const { selectedType, prompt, setPrompt, selectHeroType, promptRef } = useHeroPrompt()
   const { openFormModal } = useCreateFlow()
+  if (!SHOW_DASHBOARD_HERO) {
+    return null
+  }
 
   const handleTypeChange = (type: (typeof creationTypes)[number]) => {
     selectHeroType(type)

@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { useFormEditor } from './FormEditorContext'
 import { FormSettingsModal } from './FormSettingsModal'
 
@@ -13,16 +13,27 @@ type FormEditorShellProps = {
 
 export function FormEditorShell({ activeTab, children, rightActions }: FormEditorShellProps) {
   const navigate = useNavigate()
+  const [searchParams] = useSearchParams()
+  const workspaceQuery = searchParams.get('workspaceId')
   const { form, publishForm, error, clearError } = useFormEditor()
   const [showSettings, setShowSettings] = useState(false)
   const [publishError, setPublishError] = useState<string | null>(null)
   const [isPublishing, setIsPublishing] = useState(false)
 
+  function withWorkspace(path: string): string {
+    if (!workspaceQuery) {
+      return path
+    }
+    const url = new URL(path, 'https://local.invalid')
+    url.searchParams.set('workspaceId', workspaceQuery)
+    return `${url.pathname}${url.search}`
+  }
+
   const tabs: Array<{ id: FormEditorTab; label: string; to: string }> = [
-    { id: 'edit', label: 'Éditer', to: `/dashboard/forms/${form.id_form}/edit` },
-    { id: 'integrate', label: 'Intégrer', to: `/dashboard/forms/${form.id_form}/integrate` },
-    { id: 'share', label: 'Partager', to: `/dashboard/forms/${form.id_form}/share` },
-    { id: 'results', label: 'Résultats', to: `/dashboard/forms/${form.id_form}/results` },
+    { id: 'edit', label: 'Éditer', to: withWorkspace(`/dashboard/forms/${form.id_form}/edit`) },
+    { id: 'integrate', label: 'Intégrer', to: withWorkspace(`/dashboard/forms/${form.id_form}/integrate`) },
+    { id: 'share', label: 'Partager', to: withWorkspace(`/dashboard/forms/${form.id_form}/share`) },
+    { id: 'results', label: 'Résultats', to: withWorkspace(`/dashboard/forms/${form.id_form}/results`) },
   ]
 
   const isPublished = form.status === 'PUBLISHED'
@@ -42,7 +53,7 @@ export function FormEditorShell({ activeTab, children, rightActions }: FormEdito
           </Link>
           <button
             type="button"
-            onClick={() => navigate(`/dashboard/forms/${form.id_form}/edit?rename=1`)}
+            onClick={() => navigate(withWorkspace(`/dashboard/forms/${form.id_form}/edit?rename=1`))}
             className="flex items-center gap-1.5 rounded-lg px-2 py-1.5 text-sm font-semibold transition hover:bg-slate-100"
           >
             {form.title}

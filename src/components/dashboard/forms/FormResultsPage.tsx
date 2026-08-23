@@ -4,7 +4,6 @@ import { toUserFacingErrorMessage } from '../../../api/client'
 import { listFormSubmissions, listInProgressSessions } from '../../../api/formApi'
 import type { FormResults } from '../../../forms/types'
 import { useFormDocument } from '../../../forms/useFormDocument'
-import { useWorkspace } from '../../../workspace/WorkspaceContext'
 import { FormEditorShell } from './FormEditorShell'
 import { AnalyticsDashboard } from './results/AnalyticsDashboard'
 import { InProgressView } from './results/InProgressView'
@@ -26,9 +25,8 @@ const TAB_TITLES: Record<ResultsTab, string> = {
 }
 
 export function FormResultsPage() {
-  const { form, formId, questions, isFormReady, isLoading, error, retry, isInvalidId } =
+  const { form, formId, questions, isFormReady, isLoading, error, retry, isInvalidId, formWorkspaceId } =
     useFormDocument()
-  const { activeWorkspaceId } = useWorkspace()
 
   const [activeTab, setActiveTab] = useState<ResultsTab>('submissions')
   const [results, setResults] = useState<FormResults | null>(null)
@@ -40,11 +38,11 @@ export function FormResultsPage() {
   const [inProgressCount, setInProgressCount] = useState(0)
 
   const loadResults = useCallback(async () => {
-    if (activeWorkspaceId == null || formId == null) return
+    if (formWorkspaceId == null || formId == null) return
     setResultsLoading(true)
     setResultsError(null)
     try {
-      const data = await listFormSubmissions(activeWorkspaceId, formId)
+      const data = await listFormSubmissions(formWorkspaceId, formId)
       setResults(data)
     } catch (err) {
       setResults(null)
@@ -52,17 +50,17 @@ export function FormResultsPage() {
     } finally {
       setResultsLoading(false)
     }
-  }, [activeWorkspaceId, formId])
+  }, [formWorkspaceId, formId])
 
   const loadInProgressCount = useCallback(async () => {
-    if (activeWorkspaceId == null || formId == null) return
+    if (formWorkspaceId == null || formId == null) return
     try {
-      const data = await listInProgressSessions(activeWorkspaceId, formId)
+      const data = await listInProgressSessions(formWorkspaceId, formId)
       setInProgressCount(data.length)
     } catch {
       // Le badge reste à 0 ; l’onglet En cours affichera l’erreur au besoin.
     }
-  }, [activeWorkspaceId, formId])
+  }, [formWorkspaceId, formId])
 
   const handleRefresh = useCallback(() => {
     if (activeTab === 'in_progress') {
@@ -77,10 +75,10 @@ export function FormResultsPage() {
     activeTab === 'in_progress' ? inProgressRefreshing : resultsLoading
 
   useEffect(() => {
-    if (!isFormReady || activeWorkspaceId == null || formId == null) return
+    if (!isFormReady || formWorkspaceId == null || formId == null) return
     void loadResults()
     void loadInProgressCount()
-  }, [isFormReady, activeWorkspaceId, formId, loadResults, loadInProgressCount])
+  }, [isFormReady, formWorkspaceId, formId, loadResults, loadInProgressCount])
 
   const fields = useMemo(() => {
     if (results?.fields?.length) {
@@ -291,14 +289,14 @@ export function FormResultsPage() {
           ) : (
             <div className="min-h-0 flex-1 overflow-auto">
               {activeTab === 'in_progress' ? (
-                activeWorkspaceId == null ? (
+                formWorkspaceId == null ? (
                   <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
                     Aucun espace de travail actif.
                   </div>
                 ) : (
                   <InProgressView
                     formId={form.id_form}
-                    workspaceId={activeWorkspaceId}
+                    workspaceId={formWorkspaceId}
                     fields={fields}
                     refreshToken={inProgressRefreshToken}
                     onLoadingChange={setInProgressRefreshing}

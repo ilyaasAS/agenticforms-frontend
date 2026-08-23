@@ -8,6 +8,7 @@ import {
   useState,
   type ReactNode,
 } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import { toUserFacingErrorMessage } from '../../../api/client'
 import {
   createForm,
@@ -134,6 +135,8 @@ type FormEditorContextValue = {
   pastePage: (afterPageId?: string) => Promise<FormPage | null>
   pageClipboardToast: string | null
   clearPageClipboardToast: () => void
+  /** Workspace du formulaire (query `workspaceId` pour l’admin, sinon l’espace actif). */
+  formWorkspaceId: number | null
 }
 
 const FormEditorContext = createContext<FormEditorContextValue | null>(null)
@@ -147,6 +150,12 @@ function requireWorkspaceId(activeWorkspaceId: number | null): number {
 
 export function FormEditorProvider({ children }: { children: ReactNode }) {
   const { activeWorkspaceId } = useWorkspace()
+  const [searchParams] = useSearchParams()
+  const queryWorkspaceId = Number(searchParams.get('workspaceId'))
+  const formWorkspaceId =
+    Number.isFinite(queryWorkspaceId) && queryWorkspaceId > 0
+      ? queryWorkspaceId
+      : activeWorkspaceId
   const [form, setForm] = useState<FormEntity>(() => createBlankForm('dark'))
   const [activePageId, setActivePageId] = useState(() => form.pages[0]?.id ?? 'cover')
   const [isLoading, setIsLoading] = useState(false)
@@ -316,7 +325,7 @@ export function FormEditorProvider({ children }: { children: ReactNode }) {
 
   const fetchFormById = useCallback(
     async (formId: number, options?: { resetPage?: boolean }) => {
-      const workspaceId = requireWorkspaceId(activeWorkspaceId)
+      const workspaceId = requireWorkspaceId(formWorkspaceId)
       const switchingForm = formRef.current.id_form !== formId
       const resetPage = options?.resetPage ?? switchingForm
       setIsLoading(true)
@@ -368,7 +377,7 @@ export function FormEditorProvider({ children }: { children: ReactNode }) {
         setIsLoading(false)
       }
     },
-    [activeWorkspaceId],
+    [formWorkspaceId],
   )
 
   const ensureFormLoaded = useCallback(
@@ -391,7 +400,7 @@ export function FormEditorProvider({ children }: { children: ReactNode }) {
       if (!trimmed) {
         return
       }
-      const workspaceId = requireWorkspaceId(activeWorkspaceId)
+      const workspaceId = requireWorkspaceId(formWorkspaceId)
       const previous = formRef.current
       markLocalUnpublished()
       const next = syncCoverTitleWithFormTitle(formRef.current, trimmed)
@@ -411,7 +420,7 @@ export function FormEditorProvider({ children }: { children: ReactNode }) {
         setIsSaving(false)
       }
     },
-    [activeWorkspaceId, markLocalUnpublished, syncUnpublishedFromDetail],
+    [formWorkspaceId, markLocalUnpublished, syncUnpublishedFromDetail],
   )
 
   const setFormTitle = useCallback((title: string) => {
@@ -425,7 +434,7 @@ export function FormEditorProvider({ children }: { children: ReactNode }) {
 
   const setTheme = useCallback(
     (themeId: FormThemeId) => {
-      const workspaceId = activeWorkspaceId
+      const workspaceId = formWorkspaceId
       const previous = formRef.current
       markLocalUnpublished()
       const next = { ...formRef.current, themeId }
@@ -451,7 +460,7 @@ export function FormEditorProvider({ children }: { children: ReactNode }) {
         }
       })()
     },
-    [activeWorkspaceId, markLocalUnpublished, syncUnpublishedFromDetail],
+    [formWorkspaceId, markLocalUnpublished, syncUnpublishedFromDetail],
   )
 
   const setBackgroundImage = useCallback((backgroundImage: string | null) => {
@@ -648,7 +657,7 @@ export function FormEditorProvider({ children }: { children: ReactNode }) {
       setActivePageId(id)
     void (async () => {
       try {
-        const workspaceId = requireWorkspaceId(activeWorkspaceId)
+        const workspaceId = requireWorkspaceId(formWorkspaceId)
         const detail = await updateForm(workspaceId, formRef.current.id_form, {
           pages: pagesToApi(formRef.current.pages),
         })
@@ -658,11 +667,11 @@ export function FormEditorProvider({ children }: { children: ReactNode }) {
       }
     })()
     return id
-  }, [activeWorkspaceId, markLocalUnpublished, syncUnpublishedFromDetail])
+  }, [formWorkspaceId, markLocalUnpublished, syncUnpublishedFromDetail])
 
   const setFormStatus = useCallback(
     async (status: FormStatus) => {
-      const workspaceId = requireWorkspaceId(activeWorkspaceId)
+      const workspaceId = requireWorkspaceId(formWorkspaceId)
       const previous = formRef.current
       const next = {
         ...previous,
@@ -699,11 +708,11 @@ export function FormEditorProvider({ children }: { children: ReactNode }) {
         setIsSaving(false)
       }
     },
-    [activeWorkspaceId],
+    [formWorkspaceId],
   )
 
   const publishForm = useCallback(async () => {
-    const workspaceId = requireWorkspaceId(activeWorkspaceId)
+    const workspaceId = requireWorkspaceId(formWorkspaceId)
     const previous = formRef.current
     setIsSaving(true)
     setError(null)
@@ -724,7 +733,7 @@ export function FormEditorProvider({ children }: { children: ReactNode }) {
     } finally {
       setIsSaving(false)
     }
-  }, [activeWorkspaceId])
+  }, [formWorkspaceId])
 
   const unpublishForm = useCallback(async () => {
     await setFormStatus('DRAFT')
@@ -740,7 +749,7 @@ export function FormEditorProvider({ children }: { children: ReactNode }) {
 
   const updateDescription = useCallback(
     async (description: string | null) => {
-      const workspaceId = requireWorkspaceId(activeWorkspaceId)
+      const workspaceId = requireWorkspaceId(formWorkspaceId)
       const previous = formRef.current
       const normalized =
         description == null || description.trim() === '' ? null : description.trim()
@@ -768,11 +777,11 @@ export function FormEditorProvider({ children }: { children: ReactNode }) {
         setIsSaving(false)
       }
     },
-    [activeWorkspaceId, markLocalUnpublished, syncUnpublishedFromDetail],
+    [formWorkspaceId, markLocalUnpublished, syncUnpublishedFromDetail],
   )
 
   const deleteCurrentForm = useCallback(async () => {
-    const workspaceId = requireWorkspaceId(activeWorkspaceId)
+    const workspaceId = requireWorkspaceId(formWorkspaceId)
     const current = formRef.current
     setIsSaving(true)
     setError(null)
@@ -785,11 +794,11 @@ export function FormEditorProvider({ children }: { children: ReactNode }) {
     } finally {
       setIsSaving(false)
     }
-  }, [activeWorkspaceId])
+  }, [formWorkspaceId])
 
   const saveQuestions = useCallback(
     async (questions: FormQuestion[]) => {
-      const workspaceId = requireWorkspaceId(activeWorkspaceId)
+      const workspaceId = requireWorkspaceId(formWorkspaceId)
       const current = formRef.current
       markLocalUnpublished()
       setIsSaving(true)
@@ -806,12 +815,12 @@ export function FormEditorProvider({ children }: { children: ReactNode }) {
         setIsSaving(false)
       }
     },
-    [activeWorkspaceId, applyQuestions, markLocalUnpublished],
+    [formWorkspaceId, applyQuestions, markLocalUnpublished],
   )
 
   const addField = useCallback(
     async (payload: CreateFormFieldPayload) => {
-      const workspaceId = requireWorkspaceId(activeWorkspaceId)
+      const workspaceId = requireWorkspaceId(formWorkspaceId)
       const current = formRef.current
       const displayOrder =
         payload.displayOrder ?? collectFormQuestions(current).length
@@ -870,14 +879,14 @@ export function FormEditorProvider({ children }: { children: ReactNode }) {
         setIsSaving(false)
       }
     },
-    [activeWorkspaceId, applyQuestions, markLocalUnpublished],
+    [formWorkspaceId, applyQuestions, markLocalUnpublished],
   )
 
   const addCatalogElement = useCallback(
     async (payload: CreateFormFieldPayload, pageId?: string) => {
       const created = await addField(payload)
       if (pageId && pageId !== activePageIdRef.current) {
-        const workspaceId = requireWorkspaceId(activeWorkspaceId)
+        const workspaceId = requireWorkspaceId(formWorkspaceId)
         const next = assignQuestionToPage(formRef.current, pageId, created)
         setForm(next)
         formRef.current = next
@@ -888,12 +897,12 @@ export function FormEditorProvider({ children }: { children: ReactNode }) {
       }
       return created
     },
-    [activeWorkspaceId, addField],
+    [formWorkspaceId, addField],
   )
 
   const updateField = useCallback(
     async (fieldId: number, payload: UpdateFormFieldPayload) => {
-      const workspaceId = requireWorkspaceId(activeWorkspaceId)
+      const workspaceId = requireWorkspaceId(formWorkspaceId)
       const current = formRef.current
       // Inclure les champs des pages scheduling (sinon applyQuestions les efface).
       const before = current.pages.flatMap((page) => page.questions)
@@ -992,12 +1001,12 @@ export function FormEditorProvider({ children }: { children: ReactNode }) {
         setIsSaving(false)
       }
     },
-    [activeWorkspaceId, applyQuestions, markLocalUnpublished],
+    [formWorkspaceId, applyQuestions, markLocalUnpublished],
   )
 
   const deleteField = useCallback(
     async (fieldId: number) => {
-      const workspaceId = requireWorkspaceId(activeWorkspaceId)
+      const workspaceId = requireWorkspaceId(formWorkspaceId)
       const current = formRef.current
       setIsSaving(true)
       setError(null)
@@ -1037,12 +1046,12 @@ export function FormEditorProvider({ children }: { children: ReactNode }) {
         setIsSaving(false)
       }
     },
-    [activeWorkspaceId],
+    [formWorkspaceId],
   )
 
   const moveField = useCallback(
     async (fieldId: number, direction: 'up' | 'down') => {
-      const workspaceId = requireWorkspaceId(activeWorkspaceId)
+      const workspaceId = requireWorkspaceId(formWorkspaceId)
       const current = formRef.current
       const questions = collectFormQuestions(current)
       const index = questions.findIndex((item) => item.id_question === fieldId)
@@ -1075,12 +1084,12 @@ export function FormEditorProvider({ children }: { children: ReactNode }) {
         setIsSaving(false)
       }
     },
-    [activeWorkspaceId, applyQuestions, markLocalUnpublished],
+    [formWorkspaceId, applyQuestions, markLocalUnpublished],
   )
 
   const moveFieldToIndex = useCallback(
     async (fieldId: number, toIndex: number) => {
-      const workspaceId = requireWorkspaceId(activeWorkspaceId)
+      const workspaceId = requireWorkspaceId(formWorkspaceId)
       const current = formRef.current
       const questions = collectFormQuestions(current)
       const from = questions.findIndex((item) => item.id_question === fieldId)
@@ -1109,12 +1118,12 @@ export function FormEditorProvider({ children }: { children: ReactNode }) {
         setIsSaving(false)
       }
     },
-    [activeWorkspaceId, applyQuestions, markLocalUnpublished],
+    [formWorkspaceId, applyQuestions, markLocalUnpublished],
   )
 
   const setLogicDocument = useCallback(
     async (payload: { logicRules: LogicRule[]; calculations: Calculation[] }) => {
-      const workspaceId = requireWorkspaceId(activeWorkspaceId)
+      const workspaceId = requireWorkspaceId(formWorkspaceId)
       const previous = formRef.current
       markLocalUnpublished()
       const next: FormEntity = {
@@ -1142,11 +1151,11 @@ export function FormEditorProvider({ children }: { children: ReactNode }) {
         setIsSaving(false)
       }
     },
-    [activeWorkspaceId, markLocalUnpublished, syncUnpublishedFromDetail],
+    [formWorkspaceId, markLocalUnpublished, syncUnpublishedFromDetail],
   )
 
   const persistPages = useCallback(async () => {
-    const workspaceId = requireWorkspaceId(activeWorkspaceId)
+    const workspaceId = requireWorkspaceId(formWorkspaceId)
     const current = formRef.current
     markLocalUnpublished()
     setIsSaving(true)
@@ -1185,7 +1194,7 @@ export function FormEditorProvider({ children }: { children: ReactNode }) {
     } finally {
       setIsSaving(false)
     }
-  }, [activeWorkspaceId, markLocalUnpublished, syncUnpublishedFromDetail])
+  }, [formWorkspaceId, markLocalUnpublished, syncUnpublishedFromDetail])
 
   const reorderPages = useCallback(
     async (fromIndex: number, toIndex: number) => {
@@ -1261,7 +1270,7 @@ export function FormEditorProvider({ children }: { children: ReactNode }) {
 
   const duplicatePage = useCallback(
     async (pageId: string) => {
-      const workspaceId = requireWorkspaceId(activeWorkspaceId)
+      const workspaceId = requireWorkspaceId(formWorkspaceId)
       const previous = formRef.current
       const source = previous.pages.find((page) => page.id === pageId)
       if (!source) return
@@ -1306,7 +1315,7 @@ export function FormEditorProvider({ children }: { children: ReactNode }) {
         setError(toUserFacingErrorMessage(err))
       }
     },
-    [activeWorkspaceId, persistPages],
+    [formWorkspaceId, persistPages],
   )
 
   const copyPage = useCallback(
@@ -1328,7 +1337,7 @@ export function FormEditorProvider({ children }: { children: ReactNode }) {
 
   const pastePage = useCallback(
     async (afterPageId?: string) => {
-      const workspaceId = requireWorkspaceId(activeWorkspaceId)
+      const workspaceId = requireWorkspaceId(formWorkspaceId)
       let snapshot = copiedPageDataRef.current
 
       if (!snapshot) {
@@ -1412,12 +1421,12 @@ export function FormEditorProvider({ children }: { children: ReactNode }) {
         setIsSaving(false)
       }
     },
-    [activeWorkspaceId, markLocalUnpublished, showPageClipboardToast, syncUnpublishedFromDetail],
+    [formWorkspaceId, markLocalUnpublished, showPageClipboardToast, syncUnpublishedFromDetail],
   )
 
   const deletePage = useCallback(
     async (pageId: string) => {
-      const workspaceId = requireWorkspaceId(activeWorkspaceId)
+      const workspaceId = requireWorkspaceId(formWorkspaceId)
       const previous = formRef.current
       if (previous.pages.length <= 1) return
       const target = previous.pages.find((page) => page.id === pageId)
@@ -1446,7 +1455,7 @@ export function FormEditorProvider({ children }: { children: ReactNode }) {
         setError(toUserFacingErrorMessage(err))
       }
     },
-    [activeWorkspaceId, persistPages],
+    [formWorkspaceId, persistPages],
   )
 
   const questions = useMemo(() => collectFormQuestions(form), [form])
@@ -1499,6 +1508,7 @@ export function FormEditorProvider({ children }: { children: ReactNode }) {
       pastePage,
       pageClipboardToast,
       clearPageClipboardToast,
+      formWorkspaceId,
     }),
     [
       form,
@@ -1546,6 +1556,7 @@ export function FormEditorProvider({ children }: { children: ReactNode }) {
       pastePage,
       pageClipboardToast,
       clearPageClipboardToast,
+      formWorkspaceId,
     ],
   )
 

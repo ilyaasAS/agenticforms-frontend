@@ -55,6 +55,15 @@ export function publishForm(
   })
 }
 
+export function duplicateForm(
+  workspaceId: number,
+  formId: number,
+): Promise<FormDetail> {
+  return apiRequest<FormDetail>(`${formsBase(workspaceId)}/${formId}/duplicate`, {
+    method: 'POST',
+  })
+}
+
 export function getFormDraftPreview(
   workspaceId: number,
   formId: number,

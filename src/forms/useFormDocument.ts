@@ -12,15 +12,16 @@ export function useFormDocument() {
   const formId = Number(formIdParam)
   const { activeWorkspaceId } = useWorkspace()
   const editor = useFormEditor()
+  const formWorkspaceId = editor.formWorkspaceId ?? activeWorkspaceId
 
   const validFormId = Number.isFinite(formId) && formId > 0 ? formId : null
 
   useEffect(() => {
-    if (validFormId == null || activeWorkspaceId == null) {
+    if (validFormId == null || formWorkspaceId == null) {
       return
     }
     void editor.ensureFormLoaded(validFormId).catch(() => undefined)
-  }, [activeWorkspaceId, editor.ensureFormLoaded, validFormId])
+  }, [formWorkspaceId, editor.ensureFormLoaded, validFormId])
 
   const retry = useCallback(() => {
     if (validFormId == null) {

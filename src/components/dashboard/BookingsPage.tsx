@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { DashboardLayout } from './DashboardLayout'
 import {
   bookGoogleCalendarEvent,
   cancelGoogleCalendarEventAuth,
@@ -159,8 +158,7 @@ export function BookingsPage() {
   const pastCount = bookings.filter((b) => isPast(b.start)).length
 
   return (
-    <DashboardLayout>
-      <main className="flex-1 px-5 py-8 sm:px-8 lg:px-10">
+    <main className="flex-1 px-5 py-8 sm:px-8 lg:px-10">
         <div className="mb-8 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
           <div>
             <h1 className="text-2xl font-bold text-slate-900">Réservations</h1>
@@ -401,7 +399,6 @@ export function BookingsPage() {
           />
         ) : null}
       </main>
-    </DashboardLayout>
   )
 }
 

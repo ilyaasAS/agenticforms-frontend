@@ -2,6 +2,8 @@ import { useMemo, useState, type ReactNode } from 'react'
 import { Search, Sparkles, X } from 'lucide-react'
 import { formThemes, getTheme, type FormTheme, type FormThemeId } from './formData'
 import { AiThemeImageModal } from './AiThemeImageModal'
+import { ComingSoonBadge } from '../create/ComingSoonGate'
+import { SHOW_AI_FEATURES } from '../cdaUiFlags'
 
 type ThemePickerPanelProps = {
   currentThemeId: FormThemeId
@@ -155,11 +157,24 @@ export function ThemePickerPanel({
           {onApplyAiTheme ? (
             <button
               type="button"
-              onClick={() => setAiPickerOpen(true)}
-              className="flex w-full items-center justify-center gap-2 rounded-xl border border-violet-300 bg-white px-3 py-2.5 text-sm font-medium text-violet-700 transition hover:bg-violet-50"
+              disabled={!SHOW_AI_FEATURES}
+              title={!SHOW_AI_FEATURES ? 'Bientôt disponible' : undefined}
+              aria-label={!SHOW_AI_FEATURES ? 'Créer un thème avec l’IA — bientôt disponible' : undefined}
+              onClick={() => {
+                if (!SHOW_AI_FEATURES) return
+                setAiPickerOpen(true)
+              }}
+              className={`flex w-full flex-col items-center justify-center gap-1.5 rounded-xl border px-3 py-2.5 text-sm font-medium transition ${
+                SHOW_AI_FEATURES
+                  ? 'border-violet-300 bg-white text-violet-700 hover:bg-violet-50'
+                  : 'cursor-not-allowed border-slate-200 bg-white text-slate-400'
+              }`}
             >
-              <Sparkles size={16} strokeWidth={2} aria-hidden />
-              Créer un thème avec l&apos;IA
+              {!SHOW_AI_FEATURES ? <ComingSoonBadge /> : null}
+              <span className="inline-flex items-center gap-2">
+                <Sparkles size={16} strokeWidth={2} aria-hidden />
+                Créer un thème avec l&apos;IA
+              </span>
             </button>
           ) : null}
           <ThemePreviewCard
@@ -183,11 +198,24 @@ export function ThemePickerPanel({
             {onApplyAiTheme ? (
               <button
                 type="button"
-                onClick={() => setAiPickerOpen(true)}
-                className="flex w-full items-center justify-center gap-2 rounded-xl border border-violet-300 bg-white px-3 py-2.5 text-sm font-medium text-violet-700 transition hover:bg-violet-50"
+                disabled={!SHOW_AI_FEATURES}
+                title={!SHOW_AI_FEATURES ? 'Bientôt disponible' : undefined}
+                aria-label={!SHOW_AI_FEATURES ? 'Créer un thème avec l’IA — bientôt disponible' : undefined}
+                onClick={() => {
+                  if (!SHOW_AI_FEATURES) return
+                  setAiPickerOpen(true)
+                }}
+                className={`flex w-full flex-col items-center justify-center gap-1.5 rounded-xl border px-3 py-2.5 text-sm font-medium transition ${
+                  SHOW_AI_FEATURES
+                    ? 'border-violet-300 bg-white text-violet-700 hover:bg-violet-50'
+                    : 'cursor-not-allowed border-slate-200 bg-white text-slate-400'
+                }`}
               >
-                <Sparkles size={16} strokeWidth={2} aria-hidden />
-                Créer un thème avec l&apos;IA
+                {!SHOW_AI_FEATURES ? <ComingSoonBadge /> : null}
+                <span className="inline-flex items-center gap-2">
+                  <Sparkles size={16} strokeWidth={2} aria-hidden />
+                  Créer un thème avec l&apos;IA
+                </span>
               </button>
             ) : null}
             <div className="relative">
@@ -223,7 +251,7 @@ export function ThemePickerPanel({
         </>
       )}
 
-      {onApplyAiTheme ? (
+      {onApplyAiTheme && SHOW_AI_FEATURES ? (
         <AiThemeImageModal
           open={aiPickerOpen}
           onClose={() => setAiPickerOpen(false)}

@@ -4,7 +4,8 @@ import { AgenticFormsLogo } from '../home/AgenticFormsLogo'
 import { CreateButton } from './create/CreateButton'
 import { WorkspaceSwitcher } from './workspace/WorkspaceSwitcher'
 import { useAuth } from '../../auth/AuthContext'
-import { CalendarIcon, FolderIcon, InboxIcon, LogOutIcon, SearchIcon, SettingsIcon, UserIcon, UsersIcon } from './DashboardIcons'
+import { CalendarIcon, FolderIcon, FormDocumentIcon, InboxIcon, LogOutIcon, SearchIcon, SettingsIcon, UserIcon, UsersIcon } from './DashboardIcons'
+import { SHOW_ANALYTICS_NAV } from './cdaUiFlags'
 
 const baseNavItems = [
   { label: 'Espace de travail', icon: FolderIcon, to: '/dashboard' },
@@ -16,15 +17,16 @@ const baseNavItems = [
 ] as const
 
 function useNavItems() {
-  const { user } = useAuth()
-  if (user?.role !== 'ROLE_ADMIN') {
-    return [...baseNavItems]
-  }
-  return [
-    ...baseNavItems,
-    { label: 'Messages contact', icon: InboxIcon, to: '/admin/contact' },
-  ]
+  return baseNavItems.filter(
+    (item) => SHOW_ANALYTICS_NAV || item.to !== '/dashboard/analytics',
+  )
 }
+
+const adminNavItems = [
+  { label: 'Messages', icon: InboxIcon, to: '/admin/contact' },
+  { label: 'Formulaires', icon: FormDocumentIcon, to: '/admin/forms' },
+  { label: 'Utilisateurs', icon: UsersIcon, to: '/admin/users' },
+] as const
 
 function isNavActive(pathname: string, to: string) {
   if (to === '/dashboard') {
@@ -86,11 +88,13 @@ function LogoutButton({ onClick }: { onClick?: () => void }) {
 
 export function DashboardSidebar() {
   const { pathname } = useLocation()
+  const { user } = useAuth()
   const navItems = useNavItems()
+  const isAdmin = user?.role === 'ROLE_ADMIN'
 
   return (
-    <div className="hidden shrink-0 self-stretch py-6 pl-6 pr-3 lg:flex">
-      <aside className="flex h-full w-64 flex-col rounded-3xl bg-black px-5 pb-8 pt-8 text-white">
+    <div className="hidden shrink-0 self-start py-6 pl-6 pr-3 lg:sticky lg:top-0 lg:flex lg:h-dvh lg:py-6">
+      <aside className="flex h-full max-h-[calc(100dvh-3rem)] w-64 flex-col rounded-3xl bg-black px-5 pb-8 pt-8 text-white">
         <Link to="/dashboard" className="mb-8 flex items-center gap-3 hover:opacity-90">
           <AgenticFormsLogo className="h-10 w-10" />
           <span className="text-lg font-semibold tracking-tight">AgenticForms</span>
@@ -110,6 +114,22 @@ export function DashboardSidebar() {
               active={isNavActive(pathname, to)}
             />
           ))}
+          {isAdmin ? (
+            <>
+              <p className="mt-6 mb-1 px-3 text-[11px] font-semibold uppercase tracking-wider text-white/40">
+                Centre de commande
+              </p>
+              {adminNavItems.map(({ label, icon, to }) => (
+                <NavLinkItem
+                  key={to}
+                  to={to}
+                  label={label}
+                  icon={icon}
+                  active={isNavActive(pathname, to)}
+                />
+              ))}
+            </>
+          ) : null}
         </nav>
 
         <div className="flex-1" aria-hidden="true" />
@@ -130,7 +150,9 @@ export function DashboardMobileNav({
   onCloseMenu: () => void
 }) {
   const { pathname } = useLocation()
+  const { user } = useAuth()
   const navItems = useNavItems()
+  const isAdmin = user?.role === 'ROLE_ADMIN'
 
   return (
     <header className="w-full bg-black lg:hidden" style={{ backgroundColor: '#000000' }}>
@@ -169,6 +191,23 @@ export function DashboardMobileNav({
                 onClick={onCloseMenu}
               />
             ))}
+            {isAdmin ? (
+              <>
+                <p className="mt-4 mb-1 px-3 text-[11px] font-semibold uppercase tracking-wider text-white/40">
+                  Centre de commande
+                </p>
+                {adminNavItems.map(({ label, icon, to }) => (
+                  <NavLinkItem
+                    key={to}
+                    to={to}
+                    label={label}
+                    icon={icon}
+                    active={isNavActive(pathname, to)}
+                    onClick={onCloseMenu}
+                  />
+                ))}
+              </>
+            ) : null}
             <LogoutButton onClick={onCloseMenu} />
           </nav>
         </div>

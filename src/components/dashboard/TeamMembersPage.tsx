@@ -4,7 +4,6 @@ import { useAuth } from '../../auth/AuthContext'
 import { toUserFacingErrorMessage } from '../../api/client'
 import { useWorkspace } from '../../workspace/WorkspaceContext'
 import { workspaceRoleLabel, type WorkspaceRole } from '../../workspace/types'
-import { DashboardLayout } from './DashboardLayout'
 import { ConfirmActionModal } from '../ui/ConfirmActionModal'
 import { InviteMemberModal } from './workspace/InviteMemberModal'
 
@@ -104,7 +103,7 @@ export function TeamMembersPage() {
   const displayError = localError ?? contextError
 
   return (
-    <DashboardLayout>
+    <>
       <main className="flex-1 px-5 py-8 sm:px-8 lg:px-10">
         <div className="mx-auto max-w-5xl">
           <h1 className="text-2xl font-semibold text-slate-900 sm:text-3xl">Membres de l’équipe</h1>
@@ -347,6 +346,6 @@ export function TeamMembersPage() {
           onConfirm={() => void confirmRemove()}
         />
       ) : null}
-    </DashboardLayout>
+    </>
   )
 }

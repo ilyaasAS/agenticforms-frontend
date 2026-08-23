@@ -84,15 +84,7 @@ export function LoginPage() {
             required
           />
 
-          <div className="flex items-center justify-between gap-4 text-sm">
-            <label htmlFor="remember-me" className="flex items-center gap-2 text-black/70">
-              <input
-                id="remember-me"
-                type="checkbox"
-                className="h-4 w-4 rounded border-black/20 accent-[#2563eb]"
-              />
-              se souvenir de moi
-            </label>
+          <div className="flex justify-end text-sm">
             <Link to="/forgot-password" className="text-black/70 transition hover:text-black">
               Mot de passe oublié ?
             </Link>

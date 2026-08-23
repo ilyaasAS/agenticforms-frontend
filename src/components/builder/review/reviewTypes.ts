@@ -143,7 +143,9 @@ export function formatReviewValue(raw: string | null | undefined): {
       if (typeof parsed.label === 'string') {
         return { value: parsed.label, unanswered: false }
       }
-    } catch {}
+    } catch {
+      /* JSON invalide — on garde la valeur brute */
+    }
   }
   return { value: trimmed, unanswered: false }
 }

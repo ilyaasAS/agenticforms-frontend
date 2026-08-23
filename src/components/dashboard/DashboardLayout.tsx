@@ -1,22 +1,19 @@
-import { useState, type ReactNode } from 'react'
+import { useState } from 'react'
+import { Outlet } from 'react-router-dom'
 import { HomeFooter } from '../home/HomeFooter'
 import { CreateFlowModals } from './create/CreateFlowModals'
 import { CreateFlowProvider } from './create/CreateFlowContext'
 import { HeroPromptProvider } from './HeroPromptContext'
 import { DashboardMobileNav, DashboardSidebar } from './DashboardNav'
 
-type DashboardLayoutProps = {
-  children: ReactNode
-}
-
-export function DashboardLayout({ children }: DashboardLayoutProps) {
+export function DashboardLayout() {
   const [isMenuOpen, setIsMenuOpen] = useState(false)
 
   return (
     <CreateFlowProvider>
       <HeroPromptProvider>
         <div className="flex min-h-dvh flex-col bg-white font-sans text-slate-900 antialiased">
-          <div className="flex flex-1">
+          <div className="flex flex-1 items-start">
             <DashboardSidebar />
 
             <div className="flex min-w-0 flex-1 flex-col">
@@ -26,7 +23,7 @@ export function DashboardLayout({ children }: DashboardLayoutProps) {
                 onCloseMenu={() => setIsMenuOpen(false)}
               />
 
-              {children}
+              <Outlet />
             </div>
           </div>
 

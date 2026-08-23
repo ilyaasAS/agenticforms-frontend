@@ -33,10 +33,13 @@ import { PrivacyPage } from './components/legal/PrivacyPage'
 import { AdminRoute } from './auth/AdminRoute'
 import { ProtectedRoute } from './auth/ProtectedRoute'
 import { AdminContactPage } from './components/dashboard/AdminContactPage'
+import { AdminFormsPage } from './components/dashboard/AdminFormsPage'
+import { AdminUsersPage } from './components/dashboard/AdminUsersPage'
 import { MeRedirect } from './auth/MeRedirect'
 import { BookingCancelPage } from './components/public/BookingCancelPage'
 import { PublicFormPage } from './components/public/PublicFormPage'
 import { Navigate, Route, Routes } from 'react-router-dom'
+import { DashboardLayout } from './components/dashboard/DashboardLayout'
 
 function App() {
   return (
@@ -56,13 +59,44 @@ function App() {
         <Route path="/integrations/form-login/google/callback" element={<FormGoogleLoginOAuthCallbackPage />} />
         <Route path="/me" element={<MeRedirect />} />
 
-        <Route path="/dashboard" element={<ProtectedRoute><DashboardPage /></ProtectedRoute>} />
-        <Route path="/admin/contact" element={<AdminRoute><AdminContactPage /></AdminRoute>} />
-        <Route path="/dashboard/account" element={<ProtectedRoute><AccountPage /></ProtectedRoute>} />
-        <Route path="/dashboard/settings" element={<ProtectedRoute><SettingsPage /></ProtectedRoute>} />
-        <Route path="/dashboard/team" element={<ProtectedRoute><TeamMembersPage /></ProtectedRoute>} />
-        <Route path="/dashboard/analytics" element={<ProtectedRoute><AnalyticsPage /></ProtectedRoute>} />
-        <Route path="/dashboard/bookings" element={<ProtectedRoute><BookingsPage /></ProtectedRoute>} />
+        <Route
+          element={
+            <ProtectedRoute>
+              <DashboardLayout />
+            </ProtectedRoute>
+          }
+        >
+          <Route path="/dashboard" element={<DashboardPage />} />
+          <Route path="/dashboard/account" element={<AccountPage />} />
+          <Route path="/dashboard/settings" element={<SettingsPage />} />
+          <Route path="/dashboard/team" element={<TeamMembersPage />} />
+          <Route path="/dashboard/analytics" element={<AnalyticsPage />} />
+          <Route path="/dashboard/bookings" element={<BookingsPage />} />
+          <Route
+            path="/admin/contact"
+            element={
+              <AdminRoute>
+                <AdminContactPage />
+              </AdminRoute>
+            }
+          />
+          <Route
+            path="/admin/forms"
+            element={
+              <AdminRoute>
+                <AdminFormsPage />
+              </AdminRoute>
+            }
+          />
+          <Route
+            path="/admin/users"
+            element={
+              <AdminRoute>
+                <AdminUsersPage />
+              </AdminRoute>
+            }
+          />
+        </Route>
 
         <Route path="/dashboard/forms/new/theme" element={<ProtectedRoute><FormThemePage /></ProtectedRoute>} />
         <Route path="/dashboard/forms/new/import/ai" element={<ProtectedRoute><AiImportBuilderPage /></ProtectedRoute>} />

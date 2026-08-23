@@ -1,17 +1,17 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { toUserFacingErrorMessage } from '../../api/client'
-import { deleteForm, listForms, updateForm } from '../../api/formApi'
+import { deleteForm, duplicateForm, listForms, updateForm } from '../../api/formApi'
 import { useAuth } from '../../auth/AuthContext'
 import { displayNameFromUser } from '../../auth/userDisplay'
 import { useWorkspace } from '../../workspace/WorkspaceContext'
 import { workspaceRoleLabel } from '../../workspace/types'
 import { useCreateFlow } from './create/CreateFlowContext'
-import { DashboardLayout } from './DashboardLayout'
 import { toDashboardForm, type DashboardForm } from './dashboardData'
 import {
   ConfirmDeleteFormModal,
   FormListItem,
   FormRecentCard,
+  RenameFormModal,
 } from './DashboardFormItems'
 import { DashboardHero } from './DashboardHero'
 
@@ -20,11 +20,7 @@ const RECENT_FORMS_LIMIT = 3
 type ListFilter = 'active' | 'archived'
 
 export function DashboardPage() {
-  return (
-    <DashboardLayout>
-      <DashboardContent />
-    </DashboardLayout>
-  )
+  return <DashboardContent />
 }
 
 function DashboardContent() {
@@ -45,6 +41,8 @@ function DashboardContent() {
   const [actionBusyId, setActionBusyId] = useState<number | null>(null)
   const [pendingDelete, setPendingDelete] = useState<DashboardForm | null>(null)
   const [deleteError, setDeleteError] = useState<string | null>(null)
+  const [pendingRename, setPendingRename] = useState<DashboardForm | null>(null)
+  const [renameError, setRenameError] = useState<string | null>(null)
 
   const loadForms = useCallback(async (workspaceId: number) => {
     setIsFormsLoading(true)
@@ -144,6 +142,48 @@ function DashboardContent() {
     } finally {
       setActionBusyId(null)
     }
+  }
+
+  async function handleConfirmRename(title: string) {
+    if (activeWorkspaceId == null || pendingRename == null) return
+    setActionBusyId(pendingRename.id)
+    setRenameError(null)
+    try {
+      await updateForm(activeWorkspaceId, pendingRename.id, { title })
+      setPendingRename(null)
+      await loadForms(activeWorkspaceId)
+    } catch (err) {
+      setRenameError(toUserFacingErrorMessage(err))
+    } finally {
+      setActionBusyId(null)
+    }
+  }
+
+  async function handleDuplicate(form: DashboardForm) {
+    if (activeWorkspaceId == null) return
+    setActionBusyId(form.id)
+    try {
+      await duplicateForm(activeWorkspaceId, form.id)
+      await loadForms(activeWorkspaceId)
+    } catch (err) {
+      setFormsError(toUserFacingErrorMessage(err))
+    } finally {
+      setActionBusyId(null)
+    }
+  }
+
+  const formActions = {
+    onArchive: (item: DashboardForm) => void handleArchive(item),
+    onRestore: (item: DashboardForm) => void handleRestore(item),
+    onDuplicate: (item: DashboardForm) => void handleDuplicate(item),
+    onRename: (item: DashboardForm) => {
+      setRenameError(null)
+      setPendingRename(item)
+    },
+    onDelete: (item: DashboardForm) => {
+      setDeleteError(null)
+      setPendingDelete(item)
+    },
   }
 
   return (
@@ -273,9 +313,14 @@ function DashboardContent() {
                     {activeForms.length} formulaire{activeForms.length > 1 ? 's' : ''}
                   </span>
                 </div>
-                <div className="mt-4 flex gap-4 overflow-x-auto pb-2">
+                <div className="mt-4 flex flex-wrap gap-4">
                   {recentForms.map((form) => (
-                    <FormRecentCard key={form.id} form={form} />
+                    <FormRecentCard
+                      key={form.id}
+                      form={form}
+                      busy={actionBusyId === form.id}
+                      {...formActions}
+                    />
                   ))}
                 </div>
               </section>
@@ -290,12 +335,7 @@ function DashboardContent() {
                   key={form.id}
                   form={form}
                   busy={actionBusyId === form.id}
-                  onArchive={(item) => void handleArchive(item)}
-                  onRestore={(item) => void handleRestore(item)}
-                  onDelete={(item) => {
-                    setDeleteError(null)
-                    setPendingDelete(item)
-                  }}
+                  {...formActions}
                 />
               ))}
             </section>
@@ -303,6 +343,18 @@ function DashboardContent() {
         )}
       </main>
 
+      {pendingRename && (
+        <RenameFormModal
+          form={pendingRename}
+          busy={actionBusyId === pendingRename.id}
+          error={renameError}
+          onCancel={() => {
+            setPendingRename(null)
+            setRenameError(null)
+          }}
+          onSave={(title) => void handleConfirmRename(title)}
+        />
+      )}
       {pendingDelete && (
         <ConfirmDeleteFormModal
           form={pendingDelete}

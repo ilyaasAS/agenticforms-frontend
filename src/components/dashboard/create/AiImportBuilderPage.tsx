@@ -59,7 +59,7 @@ function SourceIcon({ id }: { id: FormSource }) {
 function parseQuestions(text: string) {
   return text
     .split('\n')
-    .map((line) => line.replace(/^[\s*•\-]+/, '').trim())
+    .map((line) => line.replace(/^[\s*•-]+/, '').trim())
     .filter(Boolean)
     .slice(0, 12)
 }

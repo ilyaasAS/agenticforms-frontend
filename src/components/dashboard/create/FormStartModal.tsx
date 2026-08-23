@@ -21,6 +21,7 @@ import {
   buildPagesFromTemplate,
   type FormTemplate,
 } from './ImportTemplateModal'
+import { SHOW_AI_FEATURES } from '../cdaUiFlags'
 
 type FormStartModalProps = {
   onClose: () => void
@@ -43,7 +44,7 @@ const formStartOptions = [
     description: 'Laissez l\'IA le construire pour vous',
     icon: 'ai' as const,
     iconBg: 'bg-violet-50 text-violet-600',
-    comingSoon: false,
+    comingSoon: !SHOW_AI_FEATURES,
   },
   {
     id: 'connect',
@@ -232,6 +233,7 @@ export function FormStartModal({ onClose }: FormStartModalProps) {
       return
     }
     if (id === 'ai') {
+      if (!SHOW_AI_FEATURES) return
       void persistAndOpen({
         title: 'Mon formulaire',
         prompt_ia: 'Création via Agent IA',

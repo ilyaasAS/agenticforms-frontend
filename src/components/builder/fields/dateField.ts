@@ -117,9 +117,9 @@ export function normalizeDateInput(
   const [a, b, c] = parts
   if (!a || !b || !c) return null
 
-  let year = ''
-  let month = ''
-  let day = ''
+  let year: string
+  let month: string
+  let day: string
   if (format === 'DD/MM/YYYY' || format === 'DD.MM.YYYY') {
     day = a.padStart(2, '0')
     month = b.padStart(2, '0')
