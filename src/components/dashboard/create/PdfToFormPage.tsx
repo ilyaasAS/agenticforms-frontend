@@ -3,6 +3,10 @@ import { useNavigate } from 'react-router-dom'
 import { toUserFacingErrorMessage } from '../../../api/client'
 import { useFormEditor } from '../forms/FormEditorContext'
 import type { FormQuestion } from '../forms/formData'
+import { ComingSoonGate } from './ComingSoonGate'
+
+/** false = accès bloqué (UI Bientôt). Le code de la page est conservé. */
+const PDF_IMPORT_ENABLED = false
 
 export function PdfToFormPage() {
   const navigate = useNavigate()
@@ -53,6 +57,16 @@ export function PdfToFormPage() {
       setError(toUserFacingErrorMessage(err))
       setBusy(false)
     }
+  }
+
+  if (!PDF_IMPORT_ENABLED) {
+    return (
+      <ComingSoonGate
+        title="PDF → Formulaire"
+        description="L’import PDF sera disponible bientôt. Le code existant est conservé."
+        onBack={() => navigate('/dashboard')}
+      />
+    )
   }
 
   return (

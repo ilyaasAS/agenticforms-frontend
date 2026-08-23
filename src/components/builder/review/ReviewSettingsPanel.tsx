@@ -1,6 +1,8 @@
 import { ChevronDown, X } from 'lucide-react'
 import type { ReactNode } from 'react'
 import type { FormPage, FormQuestion } from '../../dashboard/forms/formData'
+import { reviewFieldDisplayLabel, collectReviewSchedulingPages } from './buildReviewRows'
+import { schedulingPageReviewLabel } from '../scheduling/schedulingMeta'
 import { ElementLogicFields } from '../logic/ElementLogicSection'
 import {
   DEFAULT_REVIEW_CONFIG,
@@ -14,8 +16,10 @@ export type ReviewSettingsPart = 'summary' | 'button'
 type ReviewSettingsPanelProps = {
   page: FormPage
   part: ReviewSettingsPart
-  /** Tous les champs collectés (pages formulaire). */
+  /** Tous les champs collectés (pages formulaire + créneaux). */
   formQuestions: FormQuestion[]
+  /** Pages du formulaire (pour libellés créneau). */
+  pages?: FormPage[]
   onChange: (patch: Partial<FormPage>) => void
   onClose: () => void
 }
@@ -143,10 +147,17 @@ export function ReviewSettingsPanel({
   page,
   part,
   formQuestions,
+  pages = [],
   onChange,
   onClose,
 }: ReviewSettingsPanelProps) {
   const config = normalizeReviewConfig(page.reviewConfig)
+  const schedulingPages = collectReviewSchedulingPages(pages)
+
+  function questionLabel(q: FormQuestion): string {
+    const owner = pages.find((p) => p.questions.some((item) => item.id_question === q.id_question))
+    return reviewFieldDisplayLabel(q, owner) || `Champ ${q.id_question}`
+  }
 
   function updateConfig(patch: Partial<ReviewConfig>) {
     onChange({
@@ -328,7 +339,25 @@ export function ReviewSettingsPanel({
             </label>
 
             <ul className="space-y-1 rounded-lg border border-slate-100 p-2">
-              {formQuestions.length === 0 ? (
+              {schedulingPages.map((schedPage) => (
+                <li key={`scheduling-${schedPage.id}`}>
+                  <label className="flex cursor-default items-center gap-2 rounded-md px-2 py-1.5 text-slate-600">
+                    <input
+                      type="checkbox"
+                      checked
+                      readOnly
+                      disabled
+                      className="h-4 w-4 rounded border-slate-300 text-blue-600"
+                      aria-label={schedulingPageReviewLabel(schedPage)}
+                    />
+                    <span className="truncate text-sm">
+                      {schedulingPageReviewLabel(schedPage)}
+                      <span className="ml-1 text-xs text-slate-400">(planification)</span>
+                    </span>
+                  </label>
+                </li>
+              ))}
+              {formQuestions.length === 0 && schedulingPages.length === 0 ? (
                 <li className="px-2 py-3 text-center text-xs text-slate-500">
                   Aucun champ sur les pages formulaire.
                 </li>
@@ -343,7 +372,7 @@ export function ReviewSettingsPanel({
                         className="h-4 w-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500"
                       />
                       <span className="truncate text-sm text-slate-800">
-                        {q.texte_question || `Champ ${q.id_question}`}
+                        {questionLabel(q)}
                       </span>
                     </label>
                   </li>

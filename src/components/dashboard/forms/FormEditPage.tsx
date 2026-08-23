@@ -3,7 +3,7 @@ import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { Bot, CheckCircle2, GitFork } from 'lucide-react'
 import { FormEditorShell } from './FormEditorShell'
 import { FormFieldsEditor } from './FormFieldsEditor'
-import { getTheme, pageTypeOptions, type FormPageType, type FormQuestion } from './formData'
+import { getTheme, pageTypeOptions, type FormPage, type FormPageType, type FormQuestion } from './formData'
 import { ThemePickerPanel } from './ThemePickerModal'
 import { mockUser } from '../accountData'
 import {
@@ -15,9 +15,11 @@ import {
   SchedulingSettingsModal,
   SchedulingSettingsPanel,
   buildSchedulingMeta,
+  isBadSchedulingSlotLabel,
   isSchedulingSlotField,
   parseSchedulingMeta,
   schedulingHostLabel,
+  schedulingSlotDisplayLabel,
   type NativeSchedulingSetupResult,
   type SchedulingSettingsTab,
 } from '../../builder/scheduling'
@@ -51,12 +53,17 @@ import {
   buildCatalogSettings,
 } from '../../builder/elements/catalogFieldDefaults'
 import { PageTabsBar } from '../../builder/pages/PageTabsBar'
+import { PageNameModal } from '../../builder/pages/PageNameModal'
+import { MoveElementToPageModal } from '../../builder/pages/MoveElementToPageModal'
+import {
+  defaultPageNavLabel,
+  type PageNameModalType,
+} from '../../builder/pages/pageNameDefaults'
 import { PageTypeGlyph } from '../../builder/pages/pageTypeIcons'
 import { isEditableKeyboardTarget } from '../../builder/pages/pageClipboard'
 import { FieldSettingsSidebar } from '../../builder/fields/FieldSettingsSidebar'
 import {
   CoverCanvas,
-  CoverNameModal,
   CoverSettingsPanel,
   type CoverPagePatch,
 } from '../../builder/cover'
@@ -68,6 +75,7 @@ import {
   ENDING_ELEMENT_MIME,
   ENDING_MAIN_BLOCK_ID,
   createEndingBlock,
+  isThanksBlock,
   normalizeEndingConfig,
   type EndingBlock,
   type EndingCatalogElement,
@@ -80,6 +88,19 @@ import {
   normalizeContentBlocks,
   type FormCanvasItem,
 } from '../../builder/fields/formEndingBridge'
+import { sanitizeFieldCaption } from '../../builder/fields/captionSanitize'
+import {
+  buildCopiedFieldData,
+  copiedFieldToCreatePayload,
+  parseCopiedFieldData,
+  shouldInterceptFieldClipboard,
+  type CopiedFieldData,
+} from '../../builder/fields/fieldClipboard'
+import {
+  buildCopiedContentBlockData,
+  parseCopiedContentBlockData,
+  type CopiedContentBlockData,
+} from '../../builder/fields/contentBlockClipboard'
 import {
   ReviewCanvas,
   ensureReviewContentBlocks,
@@ -93,7 +114,6 @@ import {
 import { normalizeReviewConfig } from '../../builder/review/reviewTypes'
 import {
   LoginCanvas,
-  LoginNameModal,
   LoginSettingsPanel,
   normalizeLoginConfig,
 } from '../../builder/login'
@@ -113,6 +133,12 @@ import { useWorkspace } from '../../../workspace/WorkspaceContext'
 
 /** Chat agent ouvert via le bouton « Agent IA » sous Thème (style Fillout). */
 const AGENT_CHAT_ENABLED = true
+
+const MOVE_ELEMENT_PAGE_TYPES = new Set(['form', 'scheduling', 'review'])
+
+type MoveElementTarget =
+  | { kind: 'field'; fieldId: number; fromPageId: string }
+  | { kind: 'block'; blockId: string; fromPageId: string }
 
 type LeftPanelMode = 'elements' | 'agent' | 'theme'
 type AgentChatMessage = {
@@ -220,7 +246,7 @@ function RenameModal({
 
 function PageTypeMenu({ onSelect, onClose }: { onSelect: (type: FormPageType) => void; onClose: () => void }) {
   return (
-    <div className="absolute bottom-14 left-0 z-20 w-72 overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xl">
+    <div className="absolute bottom-14 left-0 z-50 w-72 overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xl">
       <div className="border-b border-slate-100 px-3 py-2 text-xs font-semibold uppercase tracking-wide text-slate-400">
         Choisir un type de page
       </div>
@@ -298,7 +324,6 @@ export function FormEditPage() {
     isInvalidId,
     retry,
     addCatalogElement,
-    moveFieldToIndex,
     reorderPages,
     setPageAsFirst,
     renamePage,
@@ -317,8 +342,7 @@ export function FormEditPage() {
   const [showPageMenu, setShowPageMenu] = useState(false)
   const pageMenuRef = useRef<HTMLDivElement | null>(null)
   const [showLogic, setShowLogic] = useState(false)
-  const [pendingCoverName, setPendingCoverName] = useState(false)
-  const [pendingLoginName, setPendingLoginName] = useState(false)
+  const [pendingPageName, setPendingPageName] = useState<PageNameModalType | null>(null)
   const [paymentSetupOpen, setPaymentSetupOpen] = useState(false)
   const [paymentProductEditOpen, setPaymentProductEditOpen] = useState(false)
   const [dropActive, setDropActive] = useState(false)
@@ -339,6 +363,9 @@ export function FormEditPage() {
   const coverPersistTimerRef = useRef<number | null>(null)
   const fieldTypeToastTimerRef = useRef<number | null>(null)
   const [fieldTypeToast, setFieldTypeToast] = useState<string | null>(null)
+  const copiedFieldRef = useRef<CopiedFieldData | null>(null)
+  const copiedBlockRef = useRef<CopiedContentBlockData | null>(null)
+  const [moveElementTarget, setMoveElementTarget] = useState<MoveElementTarget | null>(null)
   const [schedulerPickerOpen, setSchedulerPickerOpen] = useState(false)
   const [schedulingSettingsOpen, setSchedulingSettingsOpen] = useState(false)
   const [calendlyOAuthConnected, setCalendlyOAuthConnected] = useState(false)
@@ -353,9 +380,27 @@ export function FormEditPage() {
   const [nativeSettingsOpen, setNativeSettingsOpen] = useState(false)
   const [nativeSettingsTab, setNativeSettingsTab] = useState<SchedulingSettingsTab>('availability')
   const prunedSchedulingSlotsRef = useRef(false)
+  const prunedOrphanFieldsRef = useRef(false)
+  const canvasScrollRef = useRef<HTMLDivElement | null>(null)
+  const leftPanelScrollRef = useRef<HTMLDivElement | null>(null)
 
-  const selectedQuestion =
-    questions.find((question) => question.id_question === selectedFieldId) ?? null
+  const selectedQuestion = ((): FormQuestion | null => {
+    const question =
+      form.pages
+        .flatMap((page) => page.questions)
+        .find((item) => item.id_question === selectedFieldId) ?? null
+    if (!question) return null
+    const nextCaption = sanitizeFieldCaption(
+      question.texte_question,
+      question.settings?.caption,
+    )
+    const prevCaption = question.settings?.caption?.trim() || undefined
+    if (nextCaption === prevCaption) return question
+    return {
+      ...question,
+      settings: { ...(question.settings ?? {}), caption: nextCaption },
+    }
+  })()
 
   function showFieldTypeToast(message: string) {
     setFieldTypeToast(message)
@@ -370,7 +415,10 @@ export function FormEditPage() {
 
   async function handleChangeFieldCatalog(fieldId: number, element: CatalogElement) {
     if (element.stub) return
-    const question = questions.find((item) => item.id_question === fieldId)
+    const question =
+      form.pages
+        .flatMap((page) => page.questions)
+        .find((item) => item.id_question === fieldId) ?? null
     if (!question) return
     const currentType = question.fieldType ?? 'TEXT'
     if (currentType === element.fieldType && (question.uiComponent ?? '') === element.id) {
@@ -569,7 +617,17 @@ export function FormEditPage() {
       if (existing) setActivePageId(existing.id)
       return
     }
-    setPendingLoginName(true)
+    setPendingPageName('login')
+  }
+
+  function commitNamedPage(type: PageNameModalType, title: string) {
+    setPendingPageName(null)
+    if (type === 'scheduling') {
+      void addCalendlySchedulingPage(title)
+      return
+    }
+    addPage(type, { title })
+    setLeftPanel('elements')
   }
 
   function requestPaymentPage() {
@@ -604,10 +662,6 @@ export function FormEditPage() {
 
   function handleSelectPageType(type: FormPageType) {
     setShowPageMenu(false)
-    if (type === 'cover') {
-      setPendingCoverName(true)
-      return
-    }
     if (type === 'scheduling') {
       setSchedulerPickerOpen(true)
       return
@@ -618,6 +672,10 @@ export function FormEditPage() {
     }
     if (type === 'payment') {
       requestPaymentPage()
+      return
+    }
+    if (type === 'cover' || type === 'form' || type === 'ending' || type === 'review') {
+      setPendingPageName(type)
       return
     }
     addPage(type)
@@ -639,8 +697,12 @@ export function FormEditPage() {
       ? activePage.questions.map((question) => ({
           id: question.id_question,
           label: question.texte_question,
+          caption: question.settings?.caption ?? null,
           uiComponent: question.uiComponent,
           fieldType: question.fieldType,
+          required: question.required,
+          options: question.options ?? [],
+          placeholder: question.placeholder ?? null,
         }))
       : []
 
@@ -713,22 +775,6 @@ export function FormEditPage() {
     }
   }
 
-  async function ensureSchedulingSlotField() {
-    const page = formRefPage()
-    if (!page || page.type !== 'scheduling') return
-    if (page.questions.some((question) => isSchedulingSlotField(question))) return
-    await addField({
-      label: 'Rendez-vous',
-      fieldType: 'TEXT',
-      required: true,
-      uiComponent: 'scheduling_page',
-      settings: { schedulingSlot: true },
-    })
-  }
-
-  function formRefPage() {
-    return form.pages.find((page) => page.id === activePageId) ?? null
-  }
 
   async function loadCalendlyEvents() {
     const payload = await listCalendlyEventTypes()
@@ -758,7 +804,6 @@ export function FormEditPage() {
     )
     setSchedulingSettingsOpen(true)
     setCalendlyAccountPickerOpen(false)
-    void ensureSchedulingSlotField()
   }
 
   async function runCalendlyOAuth(switchAccount = false) {
@@ -902,30 +947,19 @@ export function FormEditPage() {
         organizer: result.organizer,
         organizerId: result.organizerId,
         hosts: result.hosts,
+        additionalHostId: result.additionalHostId,
+        roundRobinHosts: result.roundRobinHosts,
         linked: true,
       }),
     })
     setSchedulerPickerOpen(false)
     setNativeSetupOpen(false)
     setNativeSchedulingTab('event')
-    const page = formRefPage()
-    if (!page?.questions.some((question) => isSchedulingSlotField(question))) {
-      try {
-        await addField({
-          label: 'Rendez-vous',
-          fieldType: 'TEXT',
-          required: true,
-          uiComponent: 'scheduling_page',
-          settings: { schedulingSlot: true },
-        })
-      } catch {
-        // Le champ créneau pourra être recréé au prochain enregistrement.
-      }
-    }
   }
 
-  async function addCalendlySchedulingPage() {
+  async function addCalendlySchedulingPage(title?: string) {
     addPage('scheduling', {
+      title,
       description: buildSchedulingMeta({
         provider: 'calendly',
         durationLabel: '30 minutes',
@@ -934,20 +968,7 @@ export function FormEditPage() {
     })
     setSchedulerPickerOpen(false)
     setSchedulingSettingsOpen(false)
-    const page = formRefPage()
-    if (!page?.questions.some((question) => isSchedulingSlotField(question))) {
-      try {
-        await addField({
-          label: 'Rendez-vous',
-          fieldType: 'TEXT',
-          required: true,
-          uiComponent: 'scheduling_page',
-          settings: { schedulingSlot: true },
-        })
-      } catch {
-        // Le champ créneau pourra être recréé au prochain enregistrement.
-      }
-    }
+    setLeftPanel('elements')
   }
 
   useEffect(() => {
@@ -992,6 +1013,7 @@ export function FormEditPage() {
 
   useEffect(() => {
     prunedSchedulingSlotsRef.current = false
+    prunedOrphanFieldsRef.current = false
   }, [form.id_form])
 
   useEffect(() => {
@@ -1018,25 +1040,43 @@ export function FormEditPage() {
     })()
   }, [deleteField, form.pages, form.id_form, isFormReady, questions])
 
+  /** Corrige les libellés IA absurdes sur les champs créneau (ex. « Parlez-nous de : s »). */
   useEffect(() => {
-    if (!isFormReady || prunedSchedulingSlotsRef.current) return
+    if (!isFormReady) return
+    void (async () => {
+      for (const page of form.pages) {
+        if (page.type !== 'scheduling') continue
+        for (const question of page.questions) {
+          if (!isSchedulingSlotField(question)) continue
+          if (!isBadSchedulingSlotLabel(question.texte_question)) continue
+          const nextLabel = schedulingSlotDisplayLabel(question.texte_question, page)
+          try {
+            await updateField(question.id_question, { label: nextLabel })
+          } catch {
+            // Retry au prochain chargement.
+          }
+        }
+      }
+    })()
+  }, [form.id_form, form.pages, isFormReady, updateField])
+
+  useEffect(() => {
+    if (!isFormReady || prunedOrphanFieldsRef.current) return
+    prunedOrphanFieldsRef.current = true
     const assigned = new Set<number>()
-    const schedulingCustomFieldIds: number[] = []
     for (const page of form.pages) {
       for (const question of page.questions) {
         assigned.add(question.id_question)
-        if (page.type === 'scheduling' && !isSchedulingSlotField(question)) {
-          schedulingCustomFieldIds.push(question.id_question)
-        }
       }
     }
+    // Ne plus supprimer les champs custom des pages scheduling (Fillout-like).
+    // On ne nettoie que les champs orphelins (présents en base, absents de toute page).
     const orphanCustomIds = questions
       .filter((question) => !assigned.has(question.id_question) && !isSchedulingSlotField(question))
       .map((question) => question.id_question)
-    const toDelete = [...new Set([...schedulingCustomFieldIds, ...orphanCustomIds])]
-    if (toDelete.length === 0) return
+    if (orphanCustomIds.length === 0) return
     void (async () => {
-      for (const fieldId of toDelete) {
+      for (const fieldId of orphanCustomIds) {
         try {
           await deleteField(fieldId)
         } catch {
@@ -1049,6 +1089,12 @@ export function FormEditPage() {
   useEffect(() => {
     if (!isNativeSchedulingPage) setNativeSchedulingTab('event')
   }, [isNativeSchedulingPage, activePage?.id])
+
+  // Évite le “saut” vertical : on repart en haut du canvas / panneau à chaque page
+  useEffect(() => {
+    canvasScrollRef.current?.scrollTo({ top: 0, left: 0 })
+    leftPanelScrollRef.current?.scrollTo({ top: 0, left: 0 })
+  }, [activePageId])
 
   async function handleInsertElement(element: CatalogElement, atIndex?: number) {
     if (element.pageFeature === 'payment') {
@@ -1069,9 +1115,8 @@ export function FormEditPage() {
     }
 
     let page = activePage
-    const isNativeBookingPage =
-      page?.type === 'scheduling' && schedulingMeta.provider === 'native'
-    if (page?.type !== 'form' && !isNativeBookingPage) {
+    const isSchedulingTarget = page?.type === 'scheduling'
+    if (page?.type !== 'form' && !isSchedulingTarget) {
       const formPage = form.pages.find((item) => item.type === 'form')
       if (formPage) {
         setActivePageId(formPage.id)
@@ -1106,48 +1151,534 @@ export function FormEditPage() {
     }
 
     try {
-      const created = await addCatalogElement({
-        label: element.defaultLabel,
-        fieldType: element.fieldType,
-        required: element.fieldType === 'CAPTCHA',
-        options: element.defaultOptions,
-        uiComponent: element.id,
-        placeholder: buildCatalogPlaceholder(element),
-        settings: buildCatalogSettings(element),
-      })
-      const latestPage = form.pages.find((item) => item.id === page!.id) ?? page
-      const currentOrder = normalizeCanvasOrder(
-        latestPage.canvasOrder,
-        latestPage.contentBlocks ?? [],
-        [
-          ...latestPage.questions.map((q) => q.id_question),
-          created.id_question,
-        ],
+      const created = await addCatalogElement(
+        {
+          label: element.defaultLabel,
+          fieldType: element.fieldType,
+          required: element.fieldType === 'CAPTCHA',
+          options: element.defaultOptions,
+          uiComponent: element.id,
+          placeholder: buildCatalogPlaceholder(element),
+          settings: buildCatalogSettings(element),
+        },
+        page.id,
       )
-      const withoutNew = currentOrder.filter(
-        (item) => !(item.kind === 'field' && item.id === created.id_question),
-      )
-      const insertAt =
-        atIndex != null && Number.isFinite(atIndex)
-          ? Math.max(0, Math.min(atIndex, withoutNew.length))
-          : withoutNew.length
-      withoutNew.splice(insertAt, 0, { kind: 'field', id: created.id_question })
-      updatePage(page.id, { canvasOrder: withoutNew })
-      if (atIndex != null && Number.isFinite(atIndex)) {
-        await moveFieldToIndex(created.id_question, Math.min(atIndex, questions.length))
+      // Page scheduling : conserver canvasOrder pour le FormFieldsEditor (Calendly),
+      // puis persister les pages (évite la perte au refresh).
+      if (isSchedulingTarget) {
+        const latestPage = form.pages.find((item) => item.id === page!.id) ?? page
+        const currentOrder = normalizeCanvasOrder(
+          latestPage.canvasOrder,
+          latestPage.contentBlocks ?? [],
+          [
+            ...latestPage.questions.map((q) => q.id_question),
+            created.id_question,
+          ],
+        )
+        const withoutNew = currentOrder.filter(
+          (item) => !(item.kind === 'field' && item.id === created.id_question),
+        )
+        const insertAt =
+          atIndex != null && Number.isFinite(atIndex)
+            ? Math.max(0, Math.min(atIndex, withoutNew.length))
+            : withoutNew.length
+        withoutNew.splice(insertAt, 0, { kind: 'field', id: created.id_question })
+        updatePage(page.id, { canvasOrder: withoutNew })
+        await persistPages().catch(() => undefined)
+      } else {
+        const latestPage = form.pages.find((item) => item.id === page!.id) ?? page
+        const currentOrder = normalizeCanvasOrder(
+          latestPage.canvasOrder,
+          latestPage.contentBlocks ?? [],
+          [
+            ...latestPage.questions.map((q) => q.id_question),
+            created.id_question,
+          ],
+        )
+        const withoutNew = currentOrder.filter(
+          (item) => !(item.kind === 'field' && item.id === created.id_question),
+        )
+        const insertAt =
+          atIndex != null && Number.isFinite(atIndex)
+            ? Math.max(0, Math.min(atIndex, withoutNew.length))
+            : withoutNew.length
+        withoutNew.splice(insertAt, 0, { kind: 'field', id: created.id_question })
+        updatePage(page.id, { canvasOrder: withoutNew })
+        // Pas de moveFieldToIndex : le reorder API exige tous les champs du formulaire
+        // (multi-pages) ; l’ordre visible est déjà géré par canvasOrder.
+        scheduleCoverPersist()
       }
       setSelectedFieldId(created.id_question)
       setFormContentBlockId(null)
       setFormContentSettingsBlockId(null)
-      setSettingsOpen(false)
-      if (isNativeBookingPage) {
+      setSettingsOpen(true)
+      if (isSchedulingTarget && schedulingMeta.provider === 'native') {
         setNativeSchedulingTab('booking')
       }
-      scheduleCoverPersist()
     } catch {
       // error surfaced via context
     }
   }
+
+  async function copySelectedField() {
+    if (!showsCentralFields || selectedFieldId == null || !activePage) return
+    const question = selectedQuestion
+    if (!question) return
+    await copyFieldElement(question)
+  }
+
+  async function copyFieldElement(question: FormQuestion) {
+    const payload = buildCopiedFieldData(question)
+    copiedFieldRef.current = payload
+    copiedBlockRef.current = null
+    try {
+      await navigator.clipboard.writeText(JSON.stringify(payload))
+    } catch {
+      // Ref mémoire suffit si le clipboard système est bloqué.
+    }
+    showFieldTypeToast('Champ copié')
+  }
+
+  function findContentBlockOnPage(
+    page: {
+      type: string
+      contentBlocks?: FormPage['contentBlocks']
+      endingConfig?: FormPage['endingConfig']
+    },
+    blockId: string,
+  ): EndingBlock | undefined {
+    if (page.type === 'ending') {
+      return normalizeEndingConfig(page.endingConfig).blocks?.find((item) => item.id === blockId)
+    }
+    return normalizeContentBlocks(page.contentBlocks).find((item) => item.id === blockId)
+  }
+
+  function cloneContentBlock(source: EndingBlock): EndingBlock {
+    return createEndingBlock(source.type, {
+      label: source.label,
+      text: source.text,
+      description: source.description,
+      url: source.url,
+      alignment: source.alignment,
+      level: source.level,
+      src: source.src,
+      alt: source.alt,
+      html: source.html,
+      css: source.css,
+      allowScripts: source.allowScripts,
+      renderInIframe: source.renderInIframe,
+      buttonText: source.buttonText,
+      buttonColor: source.buttonColor,
+      openInNewTab: source.openInNewTab,
+      borderStyle: source.borderStyle,
+      alertType: source.alertType,
+      halfWidth: source.halfWidth,
+      maxHeight: source.maxHeight,
+      socialLinks: source.socialLinks,
+      iconStyle: source.iconStyle,
+    })
+  }
+
+  async function copyContentBlockElement(blockId: string) {
+    if (!activePage) return
+    const block = findContentBlockOnPage(activePage, blockId)
+    if (!block || isThanksBlock(block)) return
+    const payload = buildCopiedContentBlockData(block)
+    copiedBlockRef.current = payload
+    copiedFieldRef.current = null
+    try {
+      await navigator.clipboard.writeText(JSON.stringify(payload))
+    } catch {
+      // Ref mémoire suffit si le clipboard système est bloqué.
+    }
+    showFieldTypeToast('Élément copié')
+  }
+
+  /** Planification native : pas de Copier / Se déplacer (Calendly / Cal.com OK). */
+  function pageUsesNativeScheduling(page: { type: string; description?: string | null }): boolean {
+    return page.type === 'scheduling' && parseSchedulingMeta(page.description).provider === 'native'
+  }
+
+  /** Destination « Se déplacer » : Calendly/Cal.com autorisés, native exclue. */
+  function isAllowedMoveDestination(
+    page: { id: string; type: string; description?: string | null },
+    fromPageId: string,
+    kind: MoveElementTarget['kind'],
+  ): boolean {
+    if (page.id === fromPageId) return false
+    if (page.type === 'scheduling') {
+      const provider = parseSchedulingMeta(page.description).provider
+      return provider === 'calendly' || provider === 'calcom'
+    }
+    if (page.type === 'ending') return kind === 'block'
+    return MOVE_ELEMENT_PAGE_TYPES.has(page.type)
+  }
+
+  function moveDestinationPages(fromPageId: string, kind: MoveElementTarget['kind']) {
+    return form.pages.filter((page) => isAllowedMoveDestination(page, fromPageId, kind))
+  }
+
+  function canMoveCopyFromCurrentPage(): boolean {
+    if (!activePage) return false
+    // Pas depuis une page planification native (Calendly / form / ending OK).
+    if (pageUsesNativeScheduling(activePage)) return false
+    return true
+  }
+
+  function moveFieldToPage(fieldId: number, fromPageId: string, toPageId: string) {
+    const question = form.pages
+      .flatMap((page) => page.questions)
+      .find((item) => item.id_question === fieldId)
+    if (!question) return
+
+    const sourcePage = form.pages.find((page) => page.id === fromPageId)
+    const targetPage = form.pages.find((page) => page.id === toPageId)
+    if (!sourcePage || !targetPage) return
+
+    const sourceQuestions = sourcePage.questions.filter((item) => item.id_question !== fieldId)
+    const sourceOrder = normalizeCanvasOrder(
+      sourcePage.canvasOrder,
+      sourcePage.contentBlocks ?? [],
+      sourceQuestions.map((item) => item.id_question),
+    ).filter((item) => !(item.kind === 'field' && item.id === fieldId))
+
+    updatePage(fromPageId, {
+      questions: sourceQuestions,
+      canvasOrder: sourceOrder,
+    })
+
+    const targetQuestions = [
+      ...targetPage.questions.filter((item) => item.id_question !== fieldId),
+      question,
+    ]
+    const targetOrderBase = normalizeCanvasOrder(
+      targetPage.canvasOrder,
+      targetPage.contentBlocks ?? [],
+      targetQuestions.map((item) => item.id_question),
+    ).filter((item) => !(item.kind === 'field' && item.id === fieldId))
+    const targetOrder: FormCanvasItem[] = [
+      ...targetOrderBase,
+      { kind: 'field', id: fieldId },
+    ]
+
+    updatePage(toPageId, {
+      questions: targetQuestions,
+      canvasOrder: targetOrder,
+    })
+
+    setActivePageId(toPageId)
+    setSelectedFieldId(fieldId)
+    setFormContentBlockId(null)
+    setFormContentSettingsBlockId(null)
+    setSettingsOpen(true)
+    scheduleCoverPersist()
+  }
+
+  function moveContentBlockToPage(blockId: string, fromPageId: string, toPageId: string) {
+    const sourcePage = form.pages.find((page) => page.id === fromPageId)
+    const targetPage = form.pages.find((page) => page.id === toPageId)
+    if (!sourcePage || !targetPage) return
+
+    const block = findContentBlockOnPage(sourcePage, blockId)
+    if (!block || isThanksBlock(block)) return
+
+    if (sourcePage.type === 'ending') {
+      const sourceConfig = normalizeEndingConfig(sourcePage.endingConfig)
+      updatePage(fromPageId, {
+        endingConfig: normalizeEndingConfig({
+          ...sourceConfig,
+          blocks: (sourceConfig.blocks ?? []).filter((item) => item.id !== blockId),
+        }),
+      })
+      if (endingSettingsBlockId === blockId) setEndingSettingsBlockId(null)
+    } else {
+      const nextSourceBlocks = normalizeContentBlocks(sourcePage.contentBlocks).filter(
+        (item) => item.id !== blockId,
+      )
+      const sourceOrder = normalizeCanvasOrder(
+        sourcePage.canvasOrder,
+        sourcePage.contentBlocks ?? [],
+        sourcePage.questions.map((item) => item.id_question),
+      ).filter((item) => !(item.kind === 'block' && item.id === blockId))
+
+      updatePage(fromPageId, {
+        contentBlocks: nextSourceBlocks,
+        canvasOrder: sourceOrder,
+      })
+      if (formContentBlockId === blockId) setFormContentBlockId(null)
+      if (formContentSettingsBlockId === blockId) setFormContentSettingsBlockId(null)
+    }
+
+    if (targetPage.type === 'ending') {
+      const config = normalizeEndingConfig(targetPage.endingConfig)
+      const endingBlocks = [...(config.blocks ?? []), block]
+      updatePage(toPageId, {
+        endingConfig: normalizeEndingConfig({ ...config, blocks: endingBlocks }),
+      })
+      setActivePageId(toPageId)
+      setEndingSettingsBlockId(blockId)
+      setFormContentBlockId(null)
+      setFormContentSettingsBlockId(null)
+      setSelectedFieldId(null)
+      setSettingsOpen(false)
+      setReviewSelected(null)
+      scheduleCoverPersist()
+      return
+    }
+
+    const targetBlocks = [...normalizeContentBlocks(targetPage.contentBlocks), block]
+    const targetOrderBase = normalizeCanvasOrder(
+      targetPage.canvasOrder,
+      targetPage.contentBlocks ?? [],
+      targetPage.questions.map((item) => item.id_question),
+    ).filter((item) => !(item.kind === 'block' && item.id === blockId))
+    const targetOrder: FormCanvasItem[] = [...targetOrderBase, { kind: 'block', id: blockId }]
+
+    updatePage(toPageId, {
+      contentBlocks: targetBlocks,
+      canvasOrder: targetOrder,
+    })
+
+    setActivePageId(toPageId)
+    setFormContentBlockId(blockId)
+    setFormContentSettingsBlockId(blockId)
+    setSelectedFieldId(null)
+    setSettingsOpen(false)
+    setEndingSettingsBlockId(null)
+    scheduleCoverPersist()
+  }
+
+  function confirmMoveElement(targetPageId: string) {
+    if (!moveElementTarget) return
+    if (moveElementTarget.kind === 'field') {
+      moveFieldToPage(moveElementTarget.fieldId, moveElementTarget.fromPageId, targetPageId)
+    } else {
+      moveContentBlockToPage(moveElementTarget.blockId, moveElementTarget.fromPageId, targetPageId)
+    }
+    setMoveElementTarget(null)
+  }
+
+  async function pasteFieldOnFormPage() {
+    if (!showsCentralFields || !activePage || activePage.type !== 'form') return
+
+    let snapshot = copiedFieldRef.current
+    if (!snapshot) {
+      try {
+        const raw = await navigator.clipboard.readText()
+        const parsed = parseCopiedFieldData(raw)
+        if (parsed) {
+          snapshot = parsed
+          copiedFieldRef.current = parsed
+        }
+      } catch {
+        // ignore clipboard read errors
+      }
+    }
+    if (!snapshot) return
+
+    try {
+      const created = await addCatalogElement(
+        copiedFieldToCreatePayload(snapshot.field),
+        activePage.id,
+      )
+
+      const latestPage = form.pages.find((item) => item.id === activePage.id) ?? activePage
+      const currentOrder = normalizeCanvasOrder(
+        latestPage.canvasOrder,
+        latestPage.contentBlocks ?? [],
+        [...latestPage.questions.map((q) => q.id_question), created.id_question],
+      )
+      const withoutNew = currentOrder.filter(
+        (item) => !(item.kind === 'field' && item.id === created.id_question),
+      )
+      let insertAt = withoutNew.length
+      if (selectedFieldId != null) {
+        const afterIdx = withoutNew.findIndex(
+          (item) => item.kind === 'field' && item.id === selectedFieldId,
+        )
+        if (afterIdx >= 0) insertAt = afterIdx + 1
+      }
+      withoutNew.splice(insertAt, 0, { kind: 'field', id: created.id_question })
+      updatePage(activePage.id, { canvasOrder: withoutNew })
+      scheduleCoverPersist()
+
+      setSelectedFieldId(created.id_question)
+      setFormContentBlockId(null)
+      setFormContentSettingsBlockId(null)
+      setSettingsOpen(false)
+    } catch {
+      // Erreur affichée via le contexte éditeur.
+    }
+  }
+
+  async function pasteContentBlockOnCurrentPage() {
+    if (!activePage) return
+    if (pageUsesNativeScheduling(activePage)) return
+
+    const snapshot = copiedBlockRef.current
+    if (!snapshot?.block || isThanksBlock(snapshot.block)) return
+
+    const copy = cloneContentBlock(snapshot.block)
+
+    if (activePage.type === 'ending') {
+      const config = normalizeEndingConfig(endingConfig)
+      const blocks = [...(config.blocks ?? [])]
+      let insertAt = blocks.length
+      if (endingSettingsBlockId) {
+        const afterIdx = blocks.findIndex((item) => item.id === endingSettingsBlockId)
+        if (afterIdx >= 0) insertAt = afterIdx + 1
+      }
+      blocks.splice(insertAt, 0, copy)
+      handleEndingConfigChange({ ...config, blocks })
+      setEndingSettingsBlockId(copy.id)
+      showFieldTypeToast('Élément collé')
+      return
+    }
+
+    if (!showsCentralFields && !isReviewPage) return
+
+    const previous = normalizeContentBlocks(activePage.contentBlocks)
+    let insertAt = previous.length
+    if (formContentBlockId) {
+      const afterIdx = previous.findIndex((item) => item.id === formContentBlockId)
+      if (afterIdx >= 0) insertAt = afterIdx + 1
+    }
+    const nextBlocks = [...previous]
+    nextBlocks.splice(insertAt, 0, copy)
+
+    const canvasOrder = normalizeCanvasOrder(
+      activePage.canvasOrder,
+      activePage.contentBlocks ?? [],
+      activePage.questions.map((q) => q.id_question),
+    )
+    let orderInsertAt = canvasOrder.length
+    if (formContentBlockId) {
+      const afterIdx = canvasOrder.findIndex(
+        (item) => item.kind === 'block' && item.id === formContentBlockId,
+      )
+      if (afterIdx >= 0) orderInsertAt = afterIdx + 1
+    } else if (selectedFieldId != null) {
+      const afterIdx = canvasOrder.findIndex(
+        (item) => item.kind === 'field' && item.id === selectedFieldId,
+      )
+      if (afterIdx >= 0) orderInsertAt = afterIdx + 1
+    }
+    const nextOrder = [...canvasOrder]
+    nextOrder.splice(orderInsertAt, 0, { kind: 'block', id: copy.id })
+
+    updatePage(activePage.id, { contentBlocks: nextBlocks, canvasOrder: nextOrder })
+    setFormContentBlockId(copy.id)
+    setFormContentSettingsBlockId(copy.id)
+    setSelectedFieldId(null)
+    setSettingsOpen(false)
+    scheduleCoverPersist()
+    showFieldTypeToast('Élément collé')
+  }
+
+  async function pasteFromClipboardOnEditor() {
+    if (!activePage) return
+    if (pageUsesNativeScheduling(activePage)) return
+
+    // Prefer in-memory clipboard; fall back to system clipboard (block then field).
+    let blockSnapshot = copiedBlockRef.current
+    let fieldSnapshot = copiedFieldRef.current
+    if (!blockSnapshot && !fieldSnapshot) {
+      try {
+        const raw = await navigator.clipboard.readText()
+        const parsedBlock = parseCopiedContentBlockData(raw)
+        if (parsedBlock) {
+          blockSnapshot = parsedBlock
+          copiedBlockRef.current = parsedBlock
+          copiedFieldRef.current = null
+        } else {
+          const parsedField = parseCopiedFieldData(raw)
+          if (parsedField) {
+            fieldSnapshot = parsedField
+            copiedFieldRef.current = parsedField
+            copiedBlockRef.current = null
+          }
+        }
+      } catch {
+        // ignore clipboard read errors
+      }
+    }
+
+    if (blockSnapshot) {
+      await pasteContentBlockOnCurrentPage()
+      return
+    }
+    if (fieldSnapshot && showsCentralFields && activePage.type === 'form') {
+      await pasteFieldOnFormPage()
+    }
+  }
+
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (!(event.metaKey || event.ctrlKey)) return
+
+      const key = event.key.toLowerCase()
+
+      if (key === 'c') {
+        if (showsCentralFields && formContentBlockId) {
+          if (!shouldInterceptFieldClipboard(event.target)) return
+          event.preventDefault()
+          event.stopPropagation()
+          void copyContentBlockElement(formContentBlockId)
+          return
+        }
+        if (isEndingPage && endingSettingsBlockId && endingSettingsBlockId !== ENDING_MAIN_BLOCK_ID) {
+          if (!shouldInterceptFieldClipboard(event.target)) return
+          event.preventDefault()
+          event.stopPropagation()
+          void copyContentBlockElement(endingSettingsBlockId)
+          return
+        }
+        if (showsCentralFields && selectedFieldId != null) {
+          if (!shouldInterceptFieldClipboard(event.target)) return
+          event.preventDefault()
+          event.stopPropagation()
+          void copySelectedField()
+          return
+        }
+      }
+
+      if (key === 'v') {
+        const canPasteBlockHere =
+          showsCentralFields || isEndingPage || isReviewPage
+        const hasEditorClipboard =
+          copiedBlockRef.current != null || copiedFieldRef.current != null
+
+        if (canPasteBlockHere || (showsCentralFields && hasEditorClipboard)) {
+          if (!shouldInterceptFieldClipboard(event.target)) return
+          event.preventDefault()
+          event.stopPropagation()
+          void pasteFromClipboardOnEditor()
+          return
+        }
+      }
+
+      if (isEditableKeyboardTarget(event.target)) return
+
+      if (key === 'v') {
+        event.preventDefault()
+        void pastePage().catch(() => undefined)
+      }
+    }
+    window.addEventListener('keydown', onKeyDown, true)
+    return () => window.removeEventListener('keydown', onKeyDown, true)
+  }, [
+    pastePage,
+    showsCentralFields,
+    selectedFieldId,
+    formContentBlockId,
+    endingSettingsBlockId,
+    isEndingPage,
+    isReviewPage,
+    activePage,
+    form.pages,
+    selectedQuestion,
+    endingConfig,
+  ])
 
   function updateFormContentBlock(blockId: string, patch: Partial<EndingBlock>) {
     const page = form.pages.find((item) => item.id === activePageId) ?? activePage
@@ -1195,17 +1726,6 @@ export function FormEditPage() {
     }
     if (changed) setSearchParams(next, { replace: true })
   }, [searchParams, setSearchParams])
-
-  useEffect(() => {
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (!(event.metaKey || event.ctrlKey) || event.key.toLowerCase() !== 'v') return
-      if (isEditableKeyboardTarget(event.target)) return
-      event.preventDefault()
-      void pastePage().catch(() => undefined)
-    }
-    window.addEventListener('keydown', onKeyDown)
-    return () => window.removeEventListener('keydown', onKeyDown)
-  }, [pastePage])
 
   function sendAgentMessage(raw?: string) {
     if (!AGENT_CHAT_ENABLED) return
@@ -1317,33 +1837,22 @@ export function FormEditPage() {
 
   return (
     <FormEditorShell activeTab="edit">
+      <div className="relative flex h-full min-h-0 flex-col">
       {error && (
-        <div className="flex items-center justify-between gap-3 border-b border-red-200 bg-red-50 px-4 py-2 text-sm text-red-700">
+        <div className="flex shrink-0 items-center justify-between gap-3 border-b border-red-200 bg-red-50 px-4 py-2 text-sm text-red-700">
           <span>{error}</span>
           <button type="button" onClick={clearError} className="font-medium underline">
             Fermer
           </button>
         </div>
       )}
-      {isSaving && (
-        <div className="border-b border-slate-200 bg-slate-50 px-4 py-1.5 text-xs font-medium text-slate-500">
-          Enregistrement…
-        </div>
-      )}
-      <div className="flex h-[calc(100vh-64px)] min-h-0">
-        <div
-          className={`flex shrink-0 flex-col border-r border-slate-200 bg-white ${
-            leftPanel === 'theme'
-              ? 'w-72'
-              : isNativeSchedulingPage
-                ? nativeSchedulingTab === 'booking'
-                  ? 'w-80'
-                  : 'w-[340px]'
-                : leftPanel === 'elements'
-                  ? 'w-80'
-                  : 'w-64'
-          }`}
-        >
+      <div className="relative flex min-h-0 flex-1">
+        {/* Largeur + hauteur stables : min-h-0 empêche le panneau de pousser tout le layout */}
+        <div className="flex h-full min-h-0 w-80 shrink-0 flex-col overflow-hidden border-r border-slate-200 bg-white">
+          <div
+            ref={leftPanelScrollRef}
+            className="af-scroll-stable flex min-h-0 flex-1 flex-col overflow-y-auto overflow-x-hidden"
+          >
           {leftPanel === 'theme' ? (
             <ThemePickerPanel
               currentThemeId={form.themeId}
@@ -1413,8 +1922,7 @@ export function FormEditPage() {
                       : undefined
                   }
                   onGoToEnding={() => {
-                    const ending =
-                      form.pages.find((page) => page.type === 'ending') ?? null
+                    const ending = form.pages.find((page) => page.type === 'ending') ?? null
                     if (ending) {
                       setActivePageId(ending.id)
                       setLeftPanel('elements')
@@ -1558,6 +2066,7 @@ export function FormEditPage() {
             >
               <textarea
                 ref={agentInputRef}
+                data-agent-chat-input
                 value={agentMessage}
                 onChange={(event) => setAgentMessage(event.target.value)}
                 onKeyDown={(event) => {
@@ -1612,14 +2121,16 @@ export function FormEditPage() {
           </div>
         </aside>
           )}
+          </div>
         </div>
 
-        <section className="relative flex min-h-0 min-w-0 flex-1 flex-col">
-          {/* Workspace canvas parent — fond gris Fillout */}
-          <div className="flex min-h-0 flex-1 items-center justify-center overflow-hidden bg-slate-100 p-6">
+        <section className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
+          {/* Cadre preview : hauteur fixe du parent — le contenu scroll à l’intérieur (anti-tremblement) */}
+          <div className="relative min-h-0 flex-1 overflow-hidden bg-slate-100 p-6">
+            <div className="mx-auto h-full max-h-[800px] w-full max-w-[1200px]">
             {/* Form preview frame — fenêtre flottante */}
             <div
-              className={`relative h-full max-h-[800px] w-full max-w-[1200px] overflow-hidden rounded-2xl shadow-2xl ${
+              className={`relative h-full overflow-hidden rounded-2xl shadow-2xl ${
                 dropActive && !isEndingPage ? 'ring-2' : ''
               }`}
               style={{
@@ -1723,7 +2234,7 @@ export function FormEditPage() {
                 >
                   <Bot size={16} className="text-[#2563eb]" />
                   Agent IA
-                </button>
+            </button>
           </div>
 
               {form.backgroundImage && !isCoverPage ? (
@@ -1734,14 +2245,11 @@ export function FormEditPage() {
               />
               ) : null}
 
-              <div
-                className={`relative z-10 flex h-full w-full overflow-auto ${
-                  isCoverPage
-                    ? activePage?.customCoverLayout === 'centered' || !activePage?.customCoverLayout
-                      ? 'items-center justify-center'
-                      : 'items-stretch'
-                    : 'items-center justify-center p-8'
-                } ${form.backgroundImage && !isCoverPage ? 'md:w-1/2 md:flex-none' : ''}`}
+            <div
+                ref={canvasScrollRef}
+                className={`af-scroll-stable absolute inset-0 z-10 overflow-x-hidden overflow-y-auto ${
+                  form.backgroundImage && !isCoverPage ? 'md:right-1/2 md:left-0 md:w-auto' : ''
+              }`}
               style={{
                   backgroundColor:
                     form.backgroundImage && !isCoverPage ? theme.canvasBg : undefined,
@@ -1781,6 +2289,18 @@ export function FormEditPage() {
                     : undefined
                 }
               >
+                <div
+                  className={
+                    isCoverPage &&
+                    activePage?.customCoverLayout &&
+                    activePage.customCoverLayout !== 'centered'
+                      ? // Split / plein écran : remplir tout le cadre (comme l’aperçu)
+                        'relative flex h-full min-h-0 w-full items-stretch'
+                      : isCoverPage
+                        ? 'relative flex min-h-full w-full items-start justify-center px-8 pb-10 pt-10'
+                        : 'relative flex min-h-full w-full items-start justify-center px-8 pb-10 pt-10'
+                  }
+                >
                 {form.progressBar?.enabled && !isCoverPage ? (
                   <div className="pointer-events-auto absolute top-0 right-0 left-0 z-20 px-4 pt-3">
                     <div className="mx-auto max-w-2xl">
@@ -1838,6 +2358,11 @@ export function FormEditPage() {
                     }}
                   />
             ) : activePage?.type === 'scheduling' ? (
+              <div
+                className={`flex w-full flex-col items-center gap-6 ${
+                  isNativeSchedulingPage ? 'max-w-[920px]' : 'max-w-xl'
+                }`}
+              >
               <SchedulingEditorView
                     meta={schedulingMeta}
                     fieldConnected={schedulingMeta.linked}
@@ -1853,11 +2378,151 @@ export function FormEditPage() {
                     nativeSelectedFieldId={selectedFieldId}
                     onNativeSelectField={(fieldId) => {
                       setSelectedFieldId(fieldId)
+                      setFormContentBlockId(null)
+                      setFormContentSettingsBlockId(null)
+                      setEndingSettingsBlockId(null)
+                      setReviewSettingsPart(null)
+                      setSettingsOpen(false)
+                    }}
+                    onNativeOpenFieldSettings={(fieldId) => {
+                      setSelectedFieldId(fieldId)
+                      setFormContentBlockId(null)
+                      setFormContentSettingsBlockId(null)
+                      setEndingSettingsBlockId(null)
+                      setReviewSettingsPart(null)
+                      setProgressSettingsOpen(false)
                       setSettingsOpen(true)
+                    }}
+                    onNativeDuplicateField={(fieldId) => {
+                      const question = form.pages
+                        .flatMap((page) => page.questions)
+                        .find((item) => item.id_question === fieldId)
+                      if (!question || !activePage) return
+                      void (async () => {
+                        try {
+                          const created = await addCatalogElement(
+                            {
+                              label: `${question.texte_question} (copie)`,
+                              fieldType: question.fieldType ?? 'TEXT',
+                              required: Boolean(question.required),
+                              options: question.options,
+                              placeholder: question.placeholder ?? null,
+                              uiComponent: question.uiComponent ?? null,
+                              settings: question.settings ?? null,
+                            },
+                            activePage.id,
+                          )
+                          setSelectedFieldId(created.id_question)
+                          setNativeSchedulingTab('booking')
+                          await persistPages().catch(() => undefined)
+                        } catch {
+                          // error via context
+                        }
+                      })()
+                    }}
+                    onNativeDeleteField={(fieldId) => {
+                      void (async () => {
+                        try {
+                          await deleteField(fieldId)
+                          if (selectedFieldId === fieldId) {
+                            setSelectedFieldId(null)
+                            setSettingsOpen(false)
+                          }
+                          await persistPages().catch(() => undefined)
+                        } catch {
+                          // error via context
+                        }
+                      })()
+                    }}
+                    onNativeChangeFieldCatalog={(fieldId, element) => {
+                      void handleChangeFieldCatalog(fieldId, element)
+                    }}
+                    onNativeUpdateFieldLabel={(fieldId, label) => {
+                      const question = form.pages
+                        .flatMap((page) => page.questions)
+                        .find((item) => item.id_question === fieldId)
+                      if (!question) return
+                      void updateField(fieldId, {
+                        label,
+                        settings: {
+                          ...(question.settings ?? {}),
+                          caption: label,
+                        },
+                      }).catch(() => undefined)
                     }}
                     onNativeEnterBooking={() => setNativeSchedulingTab('booking')}
                     onNativeEnterEvent={() => setNativeSchedulingTab('event')}
+                    onCalendlyInsertCatalog={(element) => {
+                      void handleInsertElement(element)
+                    }}
               />
+              {schedulingMeta.provider !== 'native' ? (
+                <div className="w-full max-w-lg">
+                  <FormFieldsEditor
+                    readOnly={false}
+                    emptyHint="Faites glisser les questions depuis la gauche pour les ajouter sous Calendly"
+                    textColor={theme.textColor}
+                    mutedColor={theme.mutedColor}
+                    inputBg={theme.inputBg}
+                    inputBorder={theme.inputBorder}
+                    accentColor={theme.buttonBg}
+                    theme={theme}
+                    questionsOverride={(activePage.questions ?? []).filter(
+                      (question) => !isSchedulingSlotField(question),
+                    )}
+                    contentBlocks={normalizeContentBlocks(activePage.contentBlocks)}
+                    canvasOrder={normalizeCanvasOrder(
+                      activePage.canvasOrder,
+                      activePage.contentBlocks ?? [],
+                      (activePage.questions ?? [])
+                        .filter((question) => !isSchedulingSlotField(question))
+                        .map((q) => q.id_question),
+                    )}
+                    selectedContentBlockId={formContentBlockId}
+                    onSelectContentBlock={(blockId) => {
+                      setFormContentBlockId(blockId)
+                      setFormContentSettingsBlockId(null)
+                      setSelectedFieldId(null)
+                      setSettingsOpen(false)
+                      setEndingSettingsBlockId(null)
+                    }}
+                    onOpenContentBlockSettings={(blockId) => {
+                      setFormContentBlockId(blockId)
+                      setFormContentSettingsBlockId(blockId)
+                      setSelectedFieldId(null)
+                      setSettingsOpen(false)
+                      setEndingSettingsBlockId(null)
+                      setProgressSettingsOpen(false)
+                    }}
+                    onUpdateContentBlock={updateFormContentBlock}
+                    onDeleteContentBlock={deleteFormContentBlock}
+                    onReorderCanvas={(nextOrder) => {
+                      updatePage(activePage.id, { canvasOrder: nextOrder })
+                      scheduleCoverPersist()
+                    }}
+                    selectedFieldId={selectedFieldId}
+                    onSelectField={(id) => {
+                      setSelectedFieldId(id)
+                      setFormContentBlockId(null)
+                      setFormContentSettingsBlockId(null)
+                      setSettingsOpen(false)
+                    }}
+                    onOpenSettings={(id) => {
+                      setSelectedFieldId(id)
+                      setFormContentBlockId(null)
+                      setFormContentSettingsBlockId(null)
+                      setSettingsOpen((open) => (selectedFieldId === id ? !open : true))
+                    }}
+                    settingsOpen={settingsOpen && selectedFieldId != null}
+                    onInsertCatalogAt={async (elementId, atIndex) => {
+                      const element = ELEMENT_CATALOG.find((item) => item.id === elementId)
+                      if (element) await handleInsertElement(element, atIndex)
+                    }}
+                    onChangeFieldCatalog={handleChangeFieldCatalog}
+                  />
+                </div>
+              ) : null}
+              </div>
             ) : activePage?.type === 'cover' ? (
                   <CoverCanvas
                     page={activePage}
@@ -2141,10 +2806,13 @@ export function FormEditPage() {
                   </div>
                 )}
               </div>
+              </div>
+            </div>
             </div>
           </div>
 
-          <div className="relative z-20 flex items-center justify-between overflow-visible border-t border-slate-200 bg-white px-4 py-3">
+          {/* overflow-visible : le menu « Ajouter une page » s’ouvre vers le haut */}
+          <div className="relative z-30 flex shrink-0 items-center justify-between border-t border-slate-200 bg-white px-4 py-3">
             <div className="relative shrink-0" ref={pageMenuRef}>
               <button
                 type="button"
@@ -2195,6 +2863,7 @@ export function FormEditPage() {
             page={activePage}
             part={reviewSettingsPart}
             formQuestions={formQuestionsForReview}
+            pages={form.pages}
             onChange={(patch) => {
               updatePage(activePage.id, patch)
               scheduleCoverPersist()
@@ -2225,15 +2894,34 @@ export function FormEditPage() {
               })
               setSelectedFieldId(created.id_question)
             }}
+            onCopy={
+              canMoveCopyFromCurrentPage()
+                ? (question) => {
+                    void copyFieldElement(question)
+                  }
+                : undefined
+            }
+            onMove={
+              canMoveCopyFromCurrentPage() &&
+              activePage &&
+              moveDestinationPages(activePage.id, 'field').length > 0
+                ? (question) => {
+                    setMoveElementTarget({
+                      kind: 'field',
+                      fieldId: question.id_question,
+                      fromPageId: activePage.id,
+                    })
+                  }
+                : undefined
+            }
             onDelete={async (fieldId) => {
-              if (!window.confirm('Supprimer ce champ ?')) return
               await deleteField(fieldId)
               setSelectedFieldId(null)
               setSettingsOpen(false)
             }}
-            onChangeType={async (fieldId, fieldType) => {
+            onChangeType={async (fieldId, catalogId) => {
               const element = ELEMENT_CATALOG.find(
-                (item) => item.fieldType === fieldType && !item.stub,
+                (item) => item.id === catalogId && !item.stub,
               )
               if (element) await handleChangeFieldCatalog(fieldId, element)
             }}
@@ -2261,6 +2949,45 @@ export function FormEditPage() {
             onUpdateBlock={updateSecondaryBlock}
             onSelectBlock={(blockId) => setEndingSettingsBlockId(blockId)}
             onClose={() => setEndingSettingsBlockId(null)}
+            onDuplicateBlock={(blockId) => {
+              const config = normalizeEndingConfig(endingConfig)
+              const source = (config.blocks ?? []).find((block) => block.id === blockId)
+              if (!source || isThanksBlock(source)) return
+              const copy = cloneContentBlock(source)
+              const blocks = [...(config.blocks ?? [])]
+              const index = blocks.findIndex((block) => block.id === blockId)
+              blocks.splice(index < 0 ? blocks.length : index + 1, 0, copy)
+              handleEndingConfigChange({ ...config, blocks })
+              setEndingSettingsBlockId(copy.id)
+            }}
+            onCopyBlock={
+              canMoveCopyFromCurrentPage()
+                ? (blockId) => {
+                    void copyContentBlockElement(blockId)
+                  }
+                : undefined
+            }
+            onMoveBlock={
+              canMoveCopyFromCurrentPage() &&
+              activePage &&
+              moveDestinationPages(activePage.id, 'block').length > 0
+                ? (blockId) => {
+                    setMoveElementTarget({
+                      kind: 'block',
+                      blockId,
+                      fromPageId: activePage.id,
+                    })
+                  }
+                : undefined
+            }
+            onDeleteBlock={(blockId) => {
+              const config = normalizeEndingConfig(endingConfig)
+              handleEndingConfigChange({
+                ...config,
+                blocks: (config.blocks ?? []).filter((block) => block.id !== blockId),
+              })
+              if (endingSettingsBlockId === blockId) setEndingSettingsBlockId(null)
+            }}
           />
         ) : null}
 
@@ -2295,6 +3022,79 @@ export function FormEditPage() {
               setFormContentSettingsBlockId(blockId)
             }}
             onClose={() => setFormContentSettingsBlockId(null)}
+            onDuplicateBlock={(blockId) => {
+              const source = normalizeContentBlocks(activePage.contentBlocks).find(
+                (block) => block.id === blockId,
+              )
+              if (!source) return
+              const copy = createEndingBlock(source.type, {
+                label: source.label,
+                text: source.text,
+                description: source.description,
+                url: source.url,
+                alignment: source.alignment,
+                level: source.level,
+                src: source.src,
+                alt: source.alt,
+                html: source.html,
+                css: source.css,
+                allowScripts: source.allowScripts,
+                renderInIframe: source.renderInIframe,
+                buttonText: source.buttonText,
+                buttonColor: source.buttonColor,
+                openInNewTab: source.openInNewTab,
+                borderStyle: source.borderStyle,
+                alertType: source.alertType,
+                halfWidth: source.halfWidth,
+                maxHeight: source.maxHeight,
+                socialLinks: source.socialLinks,
+                iconStyle: source.iconStyle,
+              })
+              const blocks = normalizeContentBlocks(activePage.contentBlocks)
+              const index = blocks.findIndex((block) => block.id === blockId)
+              const next = [...blocks]
+              next.splice(index < 0 ? next.length : index + 1, 0, copy)
+              const canvasOrder = normalizeCanvasOrder(
+                activePage.canvasOrder,
+                activePage.contentBlocks ?? [],
+                activePage.questions.map((q) => q.id_question),
+              )
+              const orderIndex = canvasOrder.findIndex(
+                (item) => item.kind === 'block' && item.id === blockId,
+              )
+              const nextOrder = [...canvasOrder]
+              nextOrder.splice(
+                orderIndex < 0 ? nextOrder.length : orderIndex + 1,
+                0,
+                { kind: 'block', id: copy.id },
+              )
+              updatePage(activePage.id, { contentBlocks: next, canvasOrder: nextOrder })
+              setFormContentBlockId(copy.id)
+              setFormContentSettingsBlockId(copy.id)
+              scheduleCoverPersist()
+            }}
+            onCopyBlock={
+              canMoveCopyFromCurrentPage()
+                ? (blockId) => {
+                    void copyContentBlockElement(blockId)
+                  }
+                : undefined
+            }
+            onMoveBlock={
+              canMoveCopyFromCurrentPage() &&
+              moveDestinationPages(activePage.id, 'block').length > 0
+                ? (blockId) => {
+                    setMoveElementTarget({
+                      kind: 'block',
+                      blockId,
+                      fromPageId: activePage.id,
+                    })
+                  }
+                : undefined
+            }
+            onDeleteBlock={(blockId) => {
+              deleteFormContentBlock(blockId)
+            }}
           />
         ) : null}
 
@@ -2351,6 +3151,7 @@ export function FormEditPage() {
           />
         ) : null}
       </div>
+      </div>
 
       {showRename && (
         <RenameModal
@@ -2363,24 +3164,21 @@ export function FormEditPage() {
           }}
         />
       )}
-      {pendingCoverName ? (
-        <CoverNameModal
-          onCancel={() => setPendingCoverName(false)}
-          onContinue={(title) => {
-            setPendingCoverName(false)
-            addPage('cover', { title })
-            setLeftPanel('elements')
-          }}
+      {pendingPageName ? (
+        <PageNameModal
+          key={pendingPageName}
+          type={pendingPageName}
+          initialTitle={defaultPageNavLabel(pendingPageName, form.pages)}
+          onCancel={() => setPendingPageName(null)}
+          onContinue={(title) => commitNamedPage(pendingPageName, title)}
         />
       ) : null}
-      {pendingLoginName ? (
-        <LoginNameModal
-          onCancel={() => setPendingLoginName(false)}
-          onContinue={(title) => {
-            setPendingLoginName(false)
-            addPage('login', { title })
-            setLeftPanel('elements')
-          }}
+      {moveElementTarget ? (
+        <MoveElementToPageModal
+          pages={moveDestinationPages(moveElementTarget.fromPageId, moveElementTarget.kind)}
+          fromPageId={moveElementTarget.fromPageId}
+          onCancel={() => setMoveElementTarget(null)}
+          onConfirm={confirmMoveElement}
         />
       ) : null}
       {schedulerPickerOpen ? (
@@ -2388,7 +3186,8 @@ export function FormEditPage() {
           onClose={() => setSchedulerPickerOpen(false)}
           onSelect={(id) => {
             if (id === 'calendly') {
-              void addCalendlySchedulingPage()
+              setSchedulerPickerOpen(false)
+              setPendingPageName('scheduling')
               return
             }
             if (id === 'native') {
@@ -2425,9 +3224,6 @@ export function FormEditPage() {
       {paymentSetupOpen ? (
         <PaymentSetupFlow
           onClose={() => setPaymentSetupOpen(false)}
-          onLegacy={() => {
-            showFieldTypeToast('Disponible dans la version finale')
-          }}
           onComplete={(config) => {
             setPaymentSetupOpen(false)
             const label = config.productName.trim() || 'Paiement'

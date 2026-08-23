@@ -66,7 +66,7 @@ export function FormSharePage() {
 
   return (
     <FormEditorShell activeTab="share">
-      <div className="flex min-h-[calc(100vh-57px)] items-center justify-center bg-white px-6 py-12">
+      <div className="af-scroll-stable flex h-full min-h-0 items-center justify-center overflow-y-auto bg-white px-6 py-12">
         <div className="w-full max-w-xl text-center">
           <div className="mx-auto mb-6 flex h-16 w-16 items-center justify-center rounded-2xl bg-orange-500 text-2xl text-white">
             ↗

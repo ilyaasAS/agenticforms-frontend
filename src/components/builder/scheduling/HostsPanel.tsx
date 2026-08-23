@@ -3,8 +3,10 @@ import { createPortal } from 'react-dom'
 import { Link } from 'react-router-dom'
 import { BarChart3, RefreshCw, Trash2, UserPlus, Users, X } from 'lucide-react'
 import type { WorkspaceMember } from '../../../workspace/types'
+import { InviteMemberModal } from '../../dashboard/workspace/InviteMemberModal'
 import { LocationTypeSelect } from './LocationTypeSelect'
 import { SettingsReferenceField } from '../logic/SettingsReferenceField'
+import { calendarConnectedMembers, schedulingHostMembers } from './schedulingMembers'
 import {
   HOST_PRIORITY_OPTIONS,
   hostPriorityLabel,
@@ -15,15 +17,26 @@ import {
   type SchedulingMeta,
 } from './schedulingMeta'
 
-function InviteHint() {
+function InviteHint({ onInvite }: { onInvite?: () => void }) {
   return (
-    <p className="text-xs text-slate-500">
-      Pour ajouter d’autres utilisateurs, invitez-les{' '}
-      <Link to="/dashboard/settings#membres" className="underline hover:text-slate-700">
-        ici
-      </Link>{' '}
-      et demandez-leur de connecter leur calendrier.
-    </p>
+    <div className="space-y-2">
+      <p className="text-xs text-slate-500">
+        Pour ajouter d’autres utilisateurs, invitez-les{' '}
+        <Link to="/dashboard/team" className="underline hover:text-slate-700">
+          ici
+        </Link>{' '}
+        et demandez-leur de connecter leur calendrier Google.
+      </p>
+      {onInvite ? (
+        <button
+          type="button"
+          onClick={onInvite}
+          className="text-left text-sm font-medium text-[#2563eb] hover:underline"
+        >
+          + Inviter un membre
+        </button>
+      ) : null}
+    </div>
   )
 }
 
@@ -32,14 +45,24 @@ function MemberSelect({
   members,
   disabled,
   placeholder,
+  emptyMessage,
   onChange,
 }: {
   value: string
   members: WorkspaceMember[]
   disabled?: boolean
   placeholder?: string
+  emptyMessage?: string
   onChange: (userId: string) => void
 }) {
+  if (!disabled && members.length === 0 && emptyMessage) {
+    return (
+      <p className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm text-slate-500">
+        {emptyMessage}
+      </p>
+    )
+  }
+
   return (
     <select
       value={value}
@@ -164,7 +187,11 @@ export function CollectiveHostsSection({
   onChangeAdditionalHost: (userId: string) => void
   onRefreshMembers: () => void
 }) {
-  const extraMembers = members.filter((member) => String(member.userId) !== selectedOrganizerId)
+  const [inviteOpen, setInviteOpen] = useState(false)
+  const hostMembers = calendarConnectedMembers(members)
+  const extraMembers = schedulingHostMembers(hostMembers, {
+    excludeUserId: selectedOrganizerId ? Number(selectedOrganizerId) : undefined,
+  })
 
   return (
     <>
@@ -174,9 +201,10 @@ export function CollectiveHostsSection({
         </span>
         <MemberSelect
           value={selectedOrganizerId}
-          members={members}
+          members={hostMembers}
           disabled={isMembersLoading}
           placeholder={isMembersLoading ? 'Chargement…' : organizerLabel || 'Sélectionner…'}
+          emptyMessage="Aucun membre avec Google Calendar connecté."
           onChange={onChangeOrganizer}
         />
       </label>
@@ -197,10 +225,16 @@ export function CollectiveHostsSection({
           members={extraMembers}
           disabled={isMembersLoading}
           placeholder="Sélectionner…"
+          emptyMessage="Aucun autre utilisateur avec calendrier connecté."
           onChange={onChangeAdditionalHost}
         />
       </label>
-      <InviteHint />
+      <InviteHint onInvite={() => setInviteOpen(true)} />
+      <InviteMemberModal
+        open={inviteOpen}
+        onClose={() => setInviteOpen(false)}
+        onInvited={onRefreshMembers}
+      />
     </>
   )
 }
@@ -218,10 +252,12 @@ export function RoundRobinHostsSection({
   onChange: (patch: Partial<SchedulingMeta>) => void
   onRefreshMembers: () => void
 }) {
+  const hostMembers = calendarConnectedMembers(members)
   const hosts = parseRoundRobinHosts(meta.roundRobinHosts)
   const usedIds = new Set(hosts.map((host) => host.userId))
-  const available = members.filter((member) => !usedIds.has(String(member.userId)))
+  const available = hostMembers.filter((member) => !usedIds.has(String(member.userId)))
   const [addOpen, setAddOpen] = useState(false)
+  const [inviteOpen, setInviteOpen] = useState(false)
   const [editHost, setEditHost] = useState<RoundRobinHost | null>(null)
 
   function saveHosts(next: RoundRobinHost[]) {
@@ -323,7 +359,10 @@ export function RoundRobinHostsSection({
       >
         + Ajouter un hôte
       </button>
-      <InviteHint />
+      {available.length === 0 ? (
+        <p className="text-xs text-slate-500">Aucun autre utilisateur avec calendrier connecté.</p>
+      ) : null}
+      <InviteHint onInvite={() => setInviteOpen(true)} />
 
       <div>
         <span className="mb-1.5 block text-sm font-medium text-slate-800">Lieu de réunion</span>
@@ -405,7 +444,7 @@ export function RoundRobinHostsSection({
       {editHost ? (
         <HostModal
           title={`Modifier l’hôte ${editHost.name}`}
-          members={members}
+          members={hostMembers}
           initial={editHost}
           confirmLabel="Confirmer"
           onClose={() => setEditHost(null)}
@@ -419,6 +458,11 @@ export function RoundRobinHostsSection({
           }}
         />
       ) : null}
+      <InviteMemberModal
+        open={inviteOpen}
+        onClose={() => setInviteOpen(false)}
+        onInvited={onRefreshMembers}
+      />
     </>
   )
 }

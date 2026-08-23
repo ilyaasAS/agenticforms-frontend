@@ -1,5 +1,8 @@
 import type { FormPage, FormQuestion } from '../../dashboard/forms/formData'
-import { isSchedulingSlotField } from '../scheduling/schedulingMeta'
+import {
+  isSchedulingSlotField,
+  schedulingPageReviewLabel,
+} from '../scheduling/schedulingMeta'
 import {
   formatReviewValue,
   normalizeReviewConfig,
@@ -24,6 +27,134 @@ function isDisplayLike(fieldType: string | undefined, uiComponent?: string | nul
   return ['heading', 'h1', 'h2', 'h3', 'paragraph', 'banner', 'divider'].includes(ui)
 }
 
+type ReviewSourcePage = {
+  id: string
+  type: string
+  title?: string | null
+  navLabel?: string | null
+  description?: string | null
+}
+
+type ReviewFieldLike = {
+  id?: number
+  label?: string | null
+  texte_question?: string | null
+  fieldType?: string | null
+  uiComponent?: string | null
+  settings?: { schedulingSlot?: boolean | null } | null
+}
+
+const GENERIC_REVIEW_LABELS: Record<string, string> = {
+  'Saisissez le mot de passe': 'Mot de passe',
+  'Saisissez votre question ici': 'Question',
+  'Tapez votre question ici': 'Question',
+  'Votre réponse': 'Réponse',
+}
+
+/** Libellé lisible en page Revoir (évite placeholders catalogue / IA). */
+export function reviewFieldDisplayLabel(
+  field: ReviewFieldLike,
+  sourcePage?: ReviewSourcePage | null,
+): string {
+  if (isSchedulingSlotField(field)) {
+    const raw = field.label ?? field.texte_question
+    return schedulingPageReviewLabel(sourcePage ?? null, raw)
+  }
+  const raw = (field.label ?? field.texte_question ?? '').trim()
+  if (!raw) {
+    return field.fieldType?.toUpperCase() === 'PASSWORD' ? 'Mot de passe' : 'Champ'
+  }
+  const mapped = GENERIC_REVIEW_LABELS[raw]
+  if (mapped) return mapped
+  if (field.fieldType?.toUpperCase() === 'PASSWORD' && /^saisissez/i.test(raw)) {
+    return 'Mot de passe'
+  }
+  return raw
+}
+
+function findSlotFieldId(
+  fieldIds: number[],
+  isSlotField: (id: number) => boolean,
+): number | null {
+  for (const id of fieldIds) {
+    if (isSlotField(id)) return id
+  }
+  return null
+}
+
+function shouldIncludeFieldRow(
+  fieldId: number,
+  config: ReviewConfig,
+  options?: { isFieldVisible?: (fieldId: number) => boolean },
+): boolean {
+  if (config.visibleFieldIds != null && !config.visibleFieldIds.includes(fieldId)) {
+    return false
+  }
+  if (!config.showHiddenFields && options?.isFieldVisible && !options.isFieldVisible(fieldId)) {
+    return false
+  }
+  return true
+}
+
+function buildReviewRowsInPageOrder<TPage extends ReviewSourcePage>(params: {
+  pages: TPage[]
+  fieldIdsForPage: (page: TPage) => number[]
+  getField: (id: number) => ReviewFieldLike | undefined
+  isSlotField: (id: number) => boolean
+  config: ReviewConfig
+  answers?: Record<number, string>
+  options?: { isFieldVisible?: (fieldId: number) => boolean }
+}): ReviewRow[] {
+  const { pages, fieldIdsForPage, getField, isSlotField, config, answers = {}, options } = params
+  const rows: ReviewRow[] = []
+  const seenFieldIds = new Set<number>()
+
+  for (const page of pages) {
+    if (page.type !== 'form' && page.type !== 'scheduling') continue
+
+    const pageFieldIds = fieldIdsForPage(page)
+    for (const id of pageFieldIds) {
+      if (seenFieldIds.has(id)) continue
+      if (isSlotField(id)) continue
+      const field = getField(id)
+      if (
+        !field ||
+        isDisplayLike(field.fieldType ?? undefined, field.uiComponent ?? undefined)
+      ) {
+        continue
+      }
+      if (!shouldIncludeFieldRow(id, config, options)) continue
+      seenFieldIds.add(id)
+      const formatted = formatReviewValue(answers[id])
+      rows.push({
+        kind: 'field',
+        fieldId: id,
+        label: reviewFieldDisplayLabel(field, page),
+        value: formatted.value,
+        unanswered: formatted.unanswered,
+        sourcePageId: page.id,
+      })
+    }
+
+    if (page.type === 'scheduling') {
+      const slotId = findSlotFieldId(pageFieldIds, isSlotField)
+      const formatted = formatReviewValue(
+        slotId != null ? answers[slotId] : undefined,
+      )
+      rows.push({
+        kind: 'scheduling',
+        fieldId: slotId,
+        label: schedulingPageReviewLabel(page),
+        value: formatted.value,
+        unanswered: formatted.unanswered,
+        sourcePageId: page.id,
+      })
+    }
+  }
+
+  return rows
+}
+
 /** Champs collectés sur les pages formulaire (éditable). */
 export function collectFormPageQuestions(pages: FormPage[]): FormQuestion[] {
   return pages
@@ -32,12 +163,27 @@ export function collectFormPageQuestions(pages: FormPage[]): FormQuestion[] {
     .filter((q) => !isDisplayLike(q.fieldType, q.uiComponent))
 }
 
-/** Champs affichables en relecture (pages formulaire + réservation). */
+/**
+ * Champs affichables en relecture (pages formulaire + champs custom planification).
+ * Les créneaux techniques et les lignes planification sont gérés à part.
+ */
 export function collectReviewQuestions(pages: FormPage[]): FormQuestion[] {
-  return pages
-    .filter((page) => page.type === 'form' || page.type === 'scheduling')
-    .flatMap((page) => page.questions)
-    .filter((q) => !isDisplayLike(q.fieldType, q.uiComponent))
+  return pages.flatMap((page) => {
+    if (page.type === 'form') {
+      return page.questions.filter((q) => !isDisplayLike(q.fieldType, q.uiComponent))
+    }
+    if (page.type === 'scheduling') {
+      return page.questions.filter(
+        (q) => !isDisplayLike(q.fieldType, q.uiComponent) && !isSchedulingSlotField(q),
+      )
+    }
+    return []
+  })
+}
+
+/** Pages planification (une ligne Revoir chacune, indépendamment du champ créneau). */
+export function collectReviewSchedulingPages(pages: FormPage[]): FormPage[] {
+  return pages.filter((page) => page.type === 'scheduling')
 }
 
 export function buildReviewRowsFromQuestions(
@@ -45,61 +191,41 @@ export function buildReviewRowsFromQuestions(
   config: ReviewConfig,
   answers?: Record<number, string>,
 ): ReviewRow[] {
-  const ownerByField = new Map<number, string>()
-  const assignedSlotIds = new Set<number>()
+  const byId = new Map<number, FormQuestion>()
   for (const page of pages) {
-    if (page.type !== 'form' && page.type !== 'scheduling') continue
     for (const q of page.questions) {
-      ownerByField.set(q.id_question, page.id)
-      if (page.type === 'scheduling' && isSchedulingSlotField(q)) {
-        assignedSlotIds.add(q.id_question)
-      }
+      byId.set(q.id_question, q)
     }
   }
-
-  let questions = collectReviewQuestions(pages).filter((q) => {
-    if (isSchedulingSlotField(q) && !assignedSlotIds.has(q.id_question)) return false
-    return true
-  })
-  if (config.visibleFieldIds != null) {
-    const allow = new Set(config.visibleFieldIds)
-    questions = questions.filter((q) => allow.has(q.id_question))
-  }
-
-  const orderedIds: number[] = []
-  const seen = new Set<number>()
-  for (const page of pages) {
-    if (page.type !== 'form' && page.type !== 'scheduling') continue
-    for (const q of page.questions) {
-      if (seen.has(q.id_question)) continue
-      if (!questions.some((item) => item.id_question === q.id_question)) continue
-      seen.add(q.id_question)
-      orderedIds.push(q.id_question)
-    }
-  }
-
-  const byId = new Map(questions.map((q) => [q.id_question, q]))
-  return orderedIds.map((id) => {
-    const q = byId.get(id)
-    const formatted = formatReviewValue(answers?.[q?.id_question ?? id])
-    return {
-      fieldId: id,
-      label: q?.texte_question || `Champ ${id}`,
-      value: formatted.value,
-      unanswered: formatted.unanswered,
-      sourcePageId: ownerByField.get(id) ?? null,
-    }
+  return buildReviewRowsInPageOrder({
+    pages,
+    fieldIdsForPage: (page) => page.questions.map((q) => q.id_question),
+    getField: (id) => byId.get(id),
+    isSlotField: (id) => {
+      const field = byId.get(id)
+      return Boolean(field && isSchedulingSlotField(field))
+    },
+    config,
+    answers,
   })
 }
 
 /** Runtime public (API fields + pages). */
 export function buildReviewRowsFromPublicFields(
-  pages: Array<{ id: string; type: string; fieldIds?: number[] | null }>,
+  pages: Array<{
+    id: string
+    type: string
+    title?: string | null
+    navLabel?: string | null
+    description?: string | null
+    fieldIds?: number[] | null
+  }>,
   fields: Array<{
     id: number
     label: string
     fieldType: string
     uiComponent?: string | null
+    settings?: { schedulingSlot?: boolean | null } | null
   }>,
   config: ReviewConfig,
   answers: Record<number, string>,
@@ -108,56 +234,17 @@ export function buildReviewRowsFromPublicFields(
   },
 ): ReviewRow[] {
   const byId = new Map(fields.map((f) => [f.id, f]))
-  const ownerByField = new Map<number, string>()
-  const assignedSlotIds = new Set<number>()
-  for (const page of pages) {
-    if (page.type !== 'form' && page.type !== 'scheduling') continue
-    for (const id of page.fieldIds ?? []) {
-      ownerByField.set(id, page.id)
+  return buildReviewRowsInPageOrder({
+    pages,
+    fieldIdsForPage: (page) => page.fieldIds ?? [],
+    getField: (id) => byId.get(id),
+    isSlotField: (id) => {
       const field = byId.get(id)
-      if (page.type === 'scheduling' && field && isSchedulingSlotField(field)) {
-        assignedSlotIds.add(id)
-      }
-    }
-  }
-
-  let list = fields.filter((f) => {
-    if (isDisplayLike(f.fieldType, f.uiComponent)) return false
-    if (isSchedulingSlotField(f) && !assignedSlotIds.has(f.id)) return false
-    return true
-  })
-
-  if (config.visibleFieldIds != null) {
-    const allow = new Set(config.visibleFieldIds)
-    list = list.filter((f) => allow.has(f.id))
-  }
-
-  if (!config.showHiddenFields && options?.isFieldVisible) {
-    list = list.filter((f) => options.isFieldVisible!(f.id))
-  }
-
-  // Ordre = pages formulaire, puis champs de réservation (hors créneaux fantômes).
-  const orderedIds: number[] = []
-  const seen = new Set<number>()
-  for (const page of pages) {
-    if (page.type !== 'form' && page.type !== 'scheduling') continue
-    for (const id of page.fieldIds ?? []) {
-      if (seen.has(id)) continue
-      if (!list.some((f) => f.id === id)) continue
-      seen.add(id)
-      orderedIds.push(id)
-    }
-  }
-  return orderedIds.map((id) => {
-    const field = byId.get(id)
-    const formatted = formatReviewValue(answers[id])
-    return {
-      fieldId: id,
-      label: field?.label || `Champ ${id}`,
-      value: formatted.value,
-      unanswered: formatted.unanswered,
-      sourcePageId: ownerByField.get(id) ?? null,
-    }
+      return Boolean(field && isSchedulingSlotField(field))
+    },
+    config,
+    answers,
+    options,
   })
 }
 

@@ -19,7 +19,7 @@ import {
   startGoogleCalendarOAuth,
   type GoogleCalendarItem,
 } from '../../../api/googleCalendarApi'
-import { LocationTypeIcon } from './LocationTypeSelect'
+import { GoogleCalendarLogo, MicrosoftTeamsLogo, ZoomLogo } from '../../brand/brandLogos'
 import {
   SCHEDULING_TIMEZONES,
   formatTimezoneOption,
@@ -51,19 +51,6 @@ const TIME_OPTIONS = Array.from({ length: 24 * 4 }, (_, index) => {
   return `${String(hours).padStart(2, '0')}:${String(minutes).padStart(2, '0')}`
 })
 
-function GoogleCalendarLogo({ className = 'h-8 w-8' }: { className?: string }) {
-  return (
-    <svg viewBox="0 0 32 32" className={className} aria-hidden>
-      <rect x="2" y="6" width="28" height="24" rx="3" fill="#fff" stroke="#1A73E8" strokeWidth="2" />
-      <path fill="#1A73E8" d="M2 6h28v7H2z" />
-      <rect x="7" y="2" width="3" height="7" rx="1" fill="#EA4335" />
-      <rect x="22" y="2" width="3" height="7" rx="1" fill="#FBBC04" />
-      <text x="16" y="26" textAnchor="middle" fontSize="11" fontWeight="700" fill="#1A73E8">
-        31
-      </text>
-    </svg>
-  )
-}
 
 function Toggle({
   checked,
@@ -575,8 +562,8 @@ function ComingSoonAppCard({
   return (
     <div className="flex flex-col rounded-xl border border-slate-200 bg-white p-4">
       <div className="flex items-start justify-between gap-3">
-        <span className="flex h-10 w-10 items-center justify-center rounded-lg bg-slate-50 [&_svg]:h-6 [&_svg]:w-6">
-          <LocationTypeIcon type={type} />
+        <span className="flex h-10 w-10 items-center justify-center rounded-lg bg-slate-50">
+          {type === 'zoom' ? <ZoomLogo className="h-8 w-8" /> : <MicrosoftTeamsLogo className="h-8 w-8" />}
         </span>
         <span className="inline-flex items-center gap-1.5 rounded-full bg-slate-100 px-2.5 py-1 text-xs font-medium text-slate-500">
           <Lock size={12} aria-hidden />

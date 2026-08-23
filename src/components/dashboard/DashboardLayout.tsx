@@ -15,7 +15,7 @@ export function DashboardLayout({ children }: DashboardLayoutProps) {
   return (
     <CreateFlowProvider>
       <HeroPromptProvider>
-        <div className="flex min-h-screen flex-col bg-white font-sans text-slate-900 antialiased">
+        <div className="flex min-h-dvh flex-col bg-white font-sans text-slate-900 antialiased">
           <div className="flex flex-1">
             <DashboardSidebar />
 

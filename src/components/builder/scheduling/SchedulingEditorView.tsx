@@ -1,4 +1,10 @@
+import { useState, type DragEvent } from 'react'
 import { Globe, Settings } from 'lucide-react'
+import {
+  CATALOG_MIME,
+  ELEMENT_CATALOG,
+  type CatalogElement,
+} from '../elements/elementCatalog'
 import { CalendlyEmbed } from './CalendlyEmbed'
 import { NativeSchedulingEditorView, type NativeBookingField } from './NativeSchedulingEditorView'
 import { SchedulingCalendarPreview } from './SchedulingCalendarPreview'
@@ -19,8 +25,15 @@ type SchedulingEditorViewProps = {
   nativeBookingFields?: NativeBookingField[]
   nativeSelectedFieldId?: number | null
   onNativeSelectField?: (fieldId: number) => void
+  onNativeOpenFieldSettings?: (fieldId: number) => void
+  onNativeDuplicateField?: (fieldId: number) => void
+  onNativeDeleteField?: (fieldId: number) => void
+  onNativeChangeFieldCatalog?: (fieldId: number, element: CatalogElement) => void
+  onNativeUpdateFieldLabel?: (fieldId: number, label: string) => void
   onNativeEnterBooking?: () => void
   onNativeEnterEvent?: () => void
+  /** Drop catalogue sur la carte Calendly (les champs s’affichent via FormFieldsEditor). */
+  onCalendlyInsertCatalog?: (element: CatalogElement) => void
 }
 
 function TimezoneRow({
@@ -50,6 +63,11 @@ function TimezoneRow({
   )
 }
 
+function isCatalogDrag(event: DragEvent) {
+  const types = Array.from(event.dataTransfer.types as ArrayLike<string>)
+  return types.includes(CATALOG_MIME) || types.includes('text/plain')
+}
+
 export function SchedulingEditorView({
   meta,
   fieldConnected,
@@ -60,9 +78,17 @@ export function SchedulingEditorView({
   nativeBookingFields,
   nativeSelectedFieldId,
   onNativeSelectField,
+  onNativeOpenFieldSettings,
+  onNativeDuplicateField,
+  onNativeDeleteField,
+  onNativeChangeFieldCatalog,
+  onNativeUpdateFieldLabel,
   onNativeEnterBooking,
   onNativeEnterEvent,
+  onCalendlyInsertCatalog,
 }: SchedulingEditorViewProps) {
+  const [dropActive, setDropActive] = useState(false)
+
   if (meta.provider === 'native') {
     return (
       <NativeSchedulingEditorView
@@ -72,19 +98,61 @@ export function SchedulingEditorView({
         bookingFields={nativeBookingFields}
         selectedFieldId={nativeSelectedFieldId}
         onSelectField={onNativeSelectField}
+        onOpenFieldSettings={onNativeOpenFieldSettings}
+        onDuplicateField={onNativeDuplicateField}
+        onDeleteField={onNativeDeleteField}
+        onChangeFieldCatalog={onNativeChangeFieldCatalog}
+        onUpdateFieldLabel={onNativeUpdateFieldLabel}
         onEnterBooking={onNativeEnterBooking}
         onEnterEvent={onNativeEnterEvent}
       />
     )
   }
 
+  function handleDragOver(event: DragEvent) {
+    if (!onCalendlyInsertCatalog || !isCatalogDrag(event)) return
+    event.preventDefault()
+    event.stopPropagation()
+    event.dataTransfer.dropEffect = 'copy'
+    setDropActive(true)
+  }
+
+  function handleDragLeave(event: DragEvent) {
+    if (event.currentTarget.contains(event.relatedTarget as Node)) return
+    setDropActive(false)
+  }
+
+  function handleDrop(event: DragEvent) {
+    if (!onCalendlyInsertCatalog) return
+    event.preventDefault()
+    event.stopPropagation()
+    setDropActive(false)
+    const raw =
+      event.dataTransfer.getData(CATALOG_MIME) ||
+      event.dataTransfer.getData('text/plain')
+    if (!raw) return
+    const element =
+      ELEMENT_CATALOG.find((item) => item.id === raw) ??
+      ELEMENT_CATALOG.find((item) => item.label === raw)
+    if (element && !element.stub && !element.pageFeature) {
+      onCalendlyInsertCatalog(element)
+    }
+  }
+
   return (
-    <div className="relative w-full max-w-[440px] rounded-2xl bg-white px-8 py-8 shadow-[0_8px_30px_rgba(0,0,0,0.12)]">
+    <div
+      className={`relative w-full max-w-[440px] rounded-2xl bg-white px-8 py-8 shadow-[0_8px_30px_rgba(0,0,0,0.12)] transition ${
+        dropActive ? 'ring-2 ring-[#2563eb] ring-offset-2' : ''
+      }`}
+      onDragOver={handleDragOver}
+      onDragLeave={handleDragLeave}
+      onDrop={handleDrop}
+    >
       <button
         type="button"
         onClick={onOpenSettings}
         aria-label="Paramètres Calendly"
-        className="absolute -right-3 top-6 flex h-9 w-9 items-center justify-center rounded-full border border-slate-200 bg-white text-slate-500 shadow-sm hover:bg-slate-50"
+        className="absolute -right-3 top-6 z-10 flex h-9 w-9 items-center justify-center rounded-full border border-slate-200 bg-white text-slate-500 shadow-sm hover:bg-slate-50"
       >
         <Settings size={16} strokeWidth={2} />
       </button>
@@ -107,11 +175,19 @@ export function SchedulingEditorView({
         </>
       ) : (
         <>
-          <h2 className="mb-6 text-center text-lg font-medium text-slate-400">Choisissez un jour</h2>
+          <h2 className="mb-6 text-center text-lg font-medium text-slate-400">
+            Choisissez un jour
+          </h2>
           <SchedulingCalendarPreview />
           <TimezoneRow timezone={meta.timezone} onChange={onTimezoneChange} />
         </>
       )}
+
+      {dropActive ? (
+        <p className="mt-4 text-center text-xs font-medium text-[#2563eb]">
+          Déposer pour ajouter un champ sous Calendly
+        </p>
+      ) : null}
     </div>
   )
 }

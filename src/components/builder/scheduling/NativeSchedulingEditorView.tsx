@@ -1,19 +1,24 @@
 import {
   AlertTriangle,
+  ArrowLeftRight,
   Calendar,
   CheckCircle2,
   ChevronLeft,
   Clock,
+  Copy,
   Globe,
   Loader2,
   Mail,
   MapPin,
   Phone,
+  Settings,
+  Trash2,
   User,
   Users,
   Video,
 } from 'lucide-react'
-import { useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { SafeCoverImage } from '../cover/SafeCoverImage'
 import { NativeInteractiveCalendar } from './NativeInteractiveCalendar'
 import { GuestInvitesSection } from './GuestInvitesSection'
@@ -27,6 +32,14 @@ import {
   buildAvailabilityRequestFromMeta,
 } from '../../../api/googleCalendarApi'
 import { toUserFacingErrorMessage } from '../../../api/client'
+import type { FieldType } from '../../../forms/types'
+import {
+  ELEMENT_BADGE_BASE_CLASS,
+  ELEMENT_BADGE_TONE_CLASS,
+  ELEMENT_CATALOG,
+  type CatalogElement,
+} from '../elements/elementCatalog'
+import { SIMILAR_FIELD_CATALOG_IDS, fieldTypeDisplayName } from '../fields/fieldTypeLabels'
 import {
   formatTimezoneOption,
   isPhoneLocation,
@@ -39,9 +52,234 @@ import {
 export type NativeBookingField = {
   id: number
   label: string
+  caption?: string | null
   uiComponent?: string | null
   fieldType?: string | null
   required?: boolean
+  options?: string[] | null
+  placeholder?: string | null
+}
+
+function bookingFieldType(field: NativeBookingField): string {
+  return (field.fieldType ?? '').toUpperCase()
+}
+
+function bookingDisplayLabel(field: NativeBookingField): string {
+  const caption = field.caption?.trim()
+  if (caption) return caption
+  return field.label?.trim() || 'Tapez votre question ici'
+}
+
+function BookingCustomFieldControl({
+  field,
+  value,
+  interactive,
+  onChange,
+}: {
+  field: NativeBookingField
+  value: string
+  interactive: boolean
+  onChange: (next: string) => void
+}) {
+  const type = bookingFieldType(field)
+  const options = (field.options ?? []).map((item) => item.trim()).filter(Boolean)
+  const placeholder = field.placeholder?.trim() || 'Saisissez votre réponse'
+
+  if (type === 'CHECKBOX') {
+    const option = options[0] || field.label
+    const checked = value === option || value === 'true' || value === '1' || value === 'Oui'
+    return (
+      <label className="flex cursor-pointer items-start gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2.5">
+        <input
+          type="checkbox"
+          disabled={!interactive}
+          checked={checked}
+          onChange={(event) => onChange(event.target.checked ? option : '')}
+          className="mt-0.5 h-4 w-4 rounded border-slate-300 text-[#006BFF]"
+        />
+        <span className="text-sm text-slate-800">{option}</span>
+      </label>
+    )
+  }
+
+  if (type === 'MULTIPLE_CHOICE' || type === 'MULTISELECT') {
+    const selected = new Set(
+      value
+        .split(/\n|,/)
+        .map((item) => item.trim())
+        .filter(Boolean),
+    )
+    const list = options.length > 0 ? options : ['Option 1', 'Option 2']
+    return (
+      <div className="space-y-2 rounded-lg border border-slate-200 bg-white px-3 py-2.5">
+        {list.map((option) => {
+          const checked = selected.has(option)
+          return (
+            <label key={option} className="flex cursor-pointer items-center gap-2">
+              <input
+                type="checkbox"
+                disabled={!interactive}
+                checked={checked}
+                onChange={() => {
+                  const next = new Set(selected)
+                  if (checked) next.delete(option)
+                  else next.add(option)
+                  onChange([...next].join('\n'))
+                }}
+                className="h-4 w-4 rounded border-slate-300 text-[#006BFF]"
+              />
+              <span className="text-sm text-slate-800">{option}</span>
+            </label>
+          )
+        })}
+      </div>
+    )
+  }
+
+  if (type === 'SINGLE_CHOICE') {
+    const list = options.length > 0 ? options : ['Option 1', 'Option 2']
+    return (
+      <div className="space-y-2 rounded-lg border border-slate-200 bg-white px-3 py-2.5">
+        {list.map((option) => (
+          <label key={option} className="flex cursor-pointer items-center gap-2">
+            <input
+              type="radio"
+              name={`booking-field-${field.id}`}
+              disabled={!interactive}
+              checked={value === option}
+              onChange={() => onChange(option)}
+              className="h-4 w-4 border-slate-300 text-[#006BFF]"
+            />
+            <span className="text-sm text-slate-800">{option}</span>
+          </label>
+        ))}
+      </div>
+    )
+  }
+
+  if (type === 'DROPDOWN') {
+    const list = options.length > 0 ? options : ['Option 1', 'Option 2']
+    return (
+      <select
+        disabled={!interactive}
+        value={value}
+        onChange={(event) => onChange(event.target.value)}
+        className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm outline-none"
+      >
+        <option value="">Choisir…</option>
+        {list.map((option) => (
+          <option key={option} value={option}>
+            {option}
+          </option>
+        ))}
+      </select>
+    )
+  }
+
+  if (type === 'TEXTAREA') {
+    return (
+      <textarea
+        readOnly={!interactive}
+        value={value}
+        onChange={(event) => onChange(event.target.value)}
+        placeholder={placeholder}
+        rows={3}
+        className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm outline-none"
+      />
+    )
+  }
+
+  const inputType =
+    type === 'EMAIL'
+      ? 'email'
+      : type === 'PASSWORD'
+        ? 'password'
+        : type === 'PHONE' || type === 'NUMBER'
+          ? 'tel'
+          : type === 'URL'
+            ? 'url'
+            : 'text'
+
+  return (
+    <input
+      type={inputType}
+      readOnly={!interactive}
+      value={value}
+      onChange={(event) => onChange(event.target.value)}
+      placeholder={placeholder}
+      className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm outline-none"
+    />
+  )
+}
+
+function BookingCustomFieldPreview({ field }: { field: NativeBookingField }) {
+  const type = bookingFieldType(field)
+  const options = (field.options ?? []).map((item) => item.trim()).filter(Boolean)
+  const placeholder = field.placeholder?.trim() || 'Saisissez votre réponse'
+
+  if (type === 'CHECKBOX') {
+    return (
+      <div className="flex items-center gap-2 text-sm text-slate-700">
+        <span className="inline-block h-4 w-4 rounded border border-slate-300 bg-white" />
+        <span>{options[0] || bookingDisplayLabel(field)}</span>
+      </div>
+    )
+  }
+
+  if (type === 'MULTIPLE_CHOICE' || type === 'MULTISELECT') {
+    const list = options.length > 0 ? options : ['Option 1', 'Option 2']
+    return (
+      <div className="space-y-1.5">
+        {list.map((option) => (
+          <div key={option} className="flex items-center gap-2 text-sm text-slate-700">
+            <span className="inline-block h-4 w-4 rounded border border-slate-300 bg-white" />
+            <span>{option}</span>
+          </div>
+        ))}
+      </div>
+    )
+  }
+
+  if (type === 'SINGLE_CHOICE') {
+    const list = options.length > 0 ? options : ['Option 1', 'Option 2']
+    return (
+      <div className="space-y-1.5">
+        {list.map((option) => (
+          <div key={option} className="flex items-center gap-2 text-sm text-slate-700">
+            <span className="inline-block h-4 w-4 rounded-full border border-slate-300 bg-white" />
+            <span>{option}</span>
+          </div>
+        ))}
+      </div>
+    )
+  }
+
+  if (type === 'DROPDOWN') {
+    return <span className="block text-sm text-slate-400">Choisir…</span>
+  }
+
+  if (type === 'TEXTAREA' || type === 'RICH_TEXT') {
+    return <span className="block min-h-[4.5rem] rounded-md border border-dashed border-slate-200 bg-white px-2 py-2 text-sm text-slate-400">{placeholder}</span>
+  }
+
+  if (type === 'PASSWORD') {
+    return (
+      <span className="flex items-center gap-2 text-sm text-slate-400">
+        <span aria-hidden>••••••••</span>
+        <span className="text-xs text-slate-400">Mot de passe</span>
+      </span>
+    )
+  }
+
+  if (type === 'EMAIL') {
+    return <span className="block text-sm text-slate-400">{placeholder || 'E-mail'}</span>
+  }
+
+  if (type === 'PHONE') {
+    return <span className="block text-sm text-slate-400">{placeholder || 'Numéro de téléphone'}</span>
+  }
+
+  return <span className="block text-sm text-slate-400">{placeholder}</span>
 }
 
 type NativeSchedulingEditorViewProps = {
@@ -51,6 +289,11 @@ type NativeSchedulingEditorViewProps = {
   bookingFields?: NativeBookingField[]
   selectedFieldId?: number | null
   onSelectField?: (fieldId: number) => void
+  onOpenFieldSettings?: (fieldId: number) => void
+  onDuplicateField?: (fieldId: number) => void
+  onDeleteField?: (fieldId: number) => void
+  onChangeFieldCatalog?: (fieldId: number, element: CatalogElement) => void
+  onUpdateFieldLabel?: (fieldId: number, label: string) => void
   onEnterBooking?: () => void
   onEnterEvent?: () => void
   formId?: number
@@ -210,12 +453,212 @@ function EventCalendarView({
   )
 }
 
+function BookingFieldActions({
+  field,
+  onOpenSettings,
+  onDuplicate,
+  onDelete,
+  onChangeCatalog,
+}: {
+  field: NativeBookingField
+  onOpenSettings?: (fieldId: number) => void
+  onDuplicate?: (fieldId: number) => void
+  onDelete?: (fieldId: number) => void
+  onChangeCatalog?: (fieldId: number, element: CatalogElement) => void
+}) {
+  const [typeOpen, setTypeOpen] = useState(false)
+  const [popoverPos, setPopoverPos] = useState<{ top: number; left: number } | null>(null)
+  const triggerRef = useRef<HTMLButtonElement | null>(null)
+  const popoverRef = useRef<HTMLDivElement | null>(null)
+  const fieldType = ((field.fieldType ?? 'TEXT').toUpperCase() || 'TEXT') as FieldType
+  const similarIds = SIMILAR_FIELD_CATALOG_IDS[fieldType] ?? []
+
+  useLayoutEffect(() => {
+    if (!typeOpen || !triggerRef.current) {
+      setPopoverPos(null)
+      return
+    }
+    const POPOVER_W = 256
+    const GAP = 8
+    const MARGIN = 12
+    function place() {
+      const rect = triggerRef.current?.getBoundingClientRect()
+      if (!rect) return
+      const popoverH = popoverRef.current?.offsetHeight ?? 280
+      let left = rect.right + GAP
+      if (left + POPOVER_W > window.innerWidth - MARGIN) {
+        left = Math.max(MARGIN, rect.left - GAP - POPOVER_W)
+      }
+      let top = rect.top
+      if (top + popoverH > window.innerHeight - MARGIN) {
+        top = Math.max(MARGIN, window.innerHeight - MARGIN - popoverH)
+      }
+      setPopoverPos({ top, left })
+    }
+    place()
+    // Re-mesure après paint (hauteur réelle du contenu).
+    requestAnimationFrame(place)
+    window.addEventListener('resize', place)
+    window.addEventListener('scroll', place, true)
+    return () => {
+      window.removeEventListener('resize', place)
+      window.removeEventListener('scroll', place, true)
+    }
+  }, [typeOpen, similarIds.length])
+
+  useEffect(() => {
+    if (!typeOpen) return
+    function onDoc(event: MouseEvent) {
+      const target = event.target
+      if (!(target instanceof Node)) return
+      if (triggerRef.current?.contains(target)) return
+      if (popoverRef.current?.contains(target)) return
+      setTypeOpen(false)
+    }
+    document.addEventListener('mousedown', onDoc)
+    return () => document.removeEventListener('mousedown', onDoc)
+  }, [typeOpen])
+
+  const similarElements = similarIds
+    .map((id) => ELEMENT_CATALOG.find((item) => item.id === id))
+    .filter((item): item is NonNullable<typeof item> => item != null)
+    .filter((element) => !element.stub)
+    .filter(
+      (element) =>
+        !(element.fieldType === fieldType && (field.uiComponent ?? '') === element.id),
+    )
+
+  const typePopover = typeOpen
+    ? createPortal(
+        <div
+          ref={popoverRef}
+          data-form-field-chrome
+          className="fixed z-[90] w-64 rounded-2xl border border-slate-200 bg-white p-3 shadow-xl"
+          style={{
+            top: popoverPos?.top ?? 0,
+            left: popoverPos?.left ?? 0,
+            visibility: popoverPos ? 'visible' : 'hidden',
+          }}
+        >
+          <p className="mb-3 text-sm font-semibold text-slate-900">
+            Modifier pour un champ similaire :
+          </p>
+          <div className="grid grid-cols-3 gap-2">
+            {similarElements.map((element) => {
+              const Icon = element.icon
+              if (!Icon) return null
+              const tone = ELEMENT_BADGE_TONE_CLASS[element.badgeTone]
+              return (
+                <button
+                  key={element.id}
+                  type="button"
+                  disabled={!onChangeCatalog}
+                  onClick={(event) => {
+                    event.preventDefault()
+                    event.stopPropagation()
+                    setTypeOpen(false)
+                    onChangeCatalog?.(field.id, element)
+                  }}
+                  className="flex flex-col items-center gap-1.5 rounded-xl px-1 py-2 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  <span className={`${ELEMENT_BADGE_BASE_CLASS} ${tone}`} aria-hidden>
+                    <Icon size={16} strokeWidth={2} />
+                  </span>
+                  <span className="line-clamp-2 text-center text-[11px] leading-tight text-slate-700">
+                    {element.label}
+                  </span>
+                </button>
+              )
+            })}
+          </div>
+        </div>,
+        document.body,
+      )
+    : null
+
+  return (
+    <div className="flex flex-col items-center gap-0.5 rounded-full border border-slate-200 bg-white p-1 shadow-md">
+      <button
+        type="button"
+        onClick={(event) => {
+          event.preventDefault()
+          event.stopPropagation()
+          onOpenSettings?.(field.id)
+        }}
+        className="flex h-8 w-8 items-center justify-center rounded-full text-[#2563eb] hover:bg-slate-50"
+        aria-label="Paramètres"
+        title="Paramètres"
+      >
+        <Settings size={16} strokeWidth={2} />
+      </button>
+      {similarIds.length > 0 ? (
+        <div className="relative">
+          <button
+            ref={triggerRef}
+            type="button"
+            onClick={(event) => {
+              event.preventDefault()
+              event.stopPropagation()
+              setTypeOpen((open) => !open)
+            }}
+            className="group/type relative flex h-8 w-8 items-center justify-center rounded-full text-slate-600 hover:bg-slate-50"
+            aria-label="Changer le type"
+            aria-expanded={typeOpen}
+          >
+            <ArrowLeftRight size={15} strokeWidth={2} aria-hidden />
+            {!typeOpen ? (
+              <span className="pointer-events-none absolute top-1/2 left-full z-30 ml-2 hidden -translate-y-1/2 whitespace-nowrap rounded-lg bg-slate-900 px-2.5 py-1.5 text-left text-xs text-white shadow-lg group-hover/type:block">
+                <span className="block font-semibold">Changer le type</span>
+                <span className="block text-[11px] text-slate-300">
+                  {fieldTypeDisplayName(fieldType)}
+                </span>
+              </span>
+            ) : null}
+          </button>
+          {typePopover}
+        </div>
+      ) : null}
+      <button
+        type="button"
+        onClick={(event) => {
+          event.preventDefault()
+          event.stopPropagation()
+          onDuplicate?.(field.id)
+        }}
+        className="flex h-8 w-8 items-center justify-center rounded-full text-slate-600 hover:bg-slate-50"
+        aria-label="Dupliquer"
+        title="Dupliquer"
+      >
+        <Copy size={15} strokeWidth={2} />
+      </button>
+      <button
+        type="button"
+        onClick={(event) => {
+          event.preventDefault()
+          event.stopPropagation()
+          onDelete?.(field.id)
+        }}
+        className="flex h-8 w-8 items-center justify-center rounded-full text-red-500 hover:bg-red-50"
+        aria-label="Supprimer"
+        title="Supprimer"
+      >
+        <Trash2 size={15} strokeWidth={2} />
+      </button>
+    </div>
+  )
+}
+
 function BookingFormView({
   meta,
   organizerLabel,
   bookingFields,
   selectedFieldId,
   onSelectField,
+  onOpenFieldSettings,
+  onDuplicateField,
+  onDeleteField,
+  onChangeFieldCatalog,
+  onUpdateFieldLabel,
   selectedDate,
   selectedSlot,
   onBack,
@@ -230,6 +673,11 @@ function BookingFormView({
   bookingFields: NativeBookingField[]
   selectedFieldId?: number | null
   onSelectField?: (fieldId: number) => void
+  onOpenFieldSettings?: (fieldId: number) => void
+  onDuplicateField?: (fieldId: number) => void
+  onDeleteField?: (fieldId: number) => void
+  onChangeFieldCatalog?: (fieldId: number, element: CatalogElement) => void
+  onUpdateFieldLabel?: (fieldId: number, label: string) => void
   selectedDate: string | null
   selectedSlot: string | null
   onBack?: () => void
@@ -388,7 +836,11 @@ function BookingFormView({
         ) : null}
       </div>
 
-      <div className="space-y-4 rounded-xl border border-slate-100 bg-slate-50/40 px-4 py-4">
+      <div
+        className={`space-y-4 rounded-xl border border-slate-100 bg-slate-50/40 px-4 py-4 ${
+          editorMode ? 'pr-14' : ''
+        }`}
+      >
         <p className="text-sm font-semibold text-slate-900">Vos informations</p>
 
         <label className="block">
@@ -436,50 +888,70 @@ function BookingFormView({
 
         {customFields.map((field) => {
           if (editorMode) {
+            const selected = selectedFieldId === field.id
             return (
-              <button
-                key={field.id}
-                type="button"
-                onClick={() => onSelectField?.(field.id)}
-                className={`block w-full rounded-lg border px-3 py-2.5 text-left text-sm transition ${
-                  selectedFieldId === field.id
-                    ? 'border-[#006BFF] bg-blue-50/50 ring-2 ring-[#006BFF]/20'
-                    : 'border-slate-200 bg-white hover:border-slate-300'
-                }`}
-              >
-                <span className="mb-1 block text-xs font-medium text-slate-600">{field.label}</span>
-                <span className="block text-sm text-slate-400">Saisissez votre réponse</span>
-              </button>
+              <div key={field.id} className="relative" data-form-field-chrome>
+                <div
+                  role="button"
+                  tabIndex={0}
+                  onClick={() => onSelectField?.(field.id)}
+                  onKeyDown={(event) => {
+                    if (event.key === 'Enter' || event.key === ' ') {
+                      event.preventDefault()
+                      onSelectField?.(field.id)
+                    }
+                  }}
+                  className={`block w-full rounded-lg border px-3 py-2.5 text-left text-sm transition ${
+                    selected
+                      ? 'border-[#006BFF] bg-blue-50/50 ring-2 ring-[#006BFF]/20'
+                      : 'border-slate-200 bg-white hover:border-slate-300'
+                  }`}
+                >
+                  <input
+                    value={bookingDisplayLabel(field)}
+                    onChange={(event) => onUpdateFieldLabel?.(field.id, event.target.value)}
+                    onClick={(event) => {
+                      event.stopPropagation()
+                      onSelectField?.(field.id)
+                    }}
+                    className="mb-1.5 w-full bg-transparent text-xs font-medium text-slate-600 outline-none"
+                    placeholder="Tapez votre question ici"
+                  />
+                  {field.required ? (
+                    <span className="sr-only">Obligatoire</span>
+                  ) : null}
+                  <BookingCustomFieldPreview field={field} />
+                </div>
+                {selected ? (
+                  <div className="absolute top-1/2 -right-12 z-20 -translate-y-1/2">
+                    <BookingFieldActions
+                      field={field}
+                      onOpenSettings={onOpenFieldSettings}
+                      onDuplicate={onDuplicateField}
+                      onDelete={onDeleteField}
+                      onChangeCatalog={onChangeFieldCatalog}
+                    />
+                  </div>
+                ) : null}
+              </div>
             )
           }
-          const isLong = (field.fieldType ?? '').toUpperCase() === 'TEXTAREA'
           const value = interactive ? (customAnswers[field.id] ?? '') : ''
           return (
-            <label key={field.id} className="block">
-              <span className="mb-1 block text-xs font-medium text-slate-600">{field.label}</span>
-              {isLong ? (
-                <textarea
-                  readOnly={!interactive}
-                  value={value}
-                  onChange={(event) =>
-                    setCustomAnswers((current) => ({ ...current, [field.id]: event.target.value }))
-                  }
-                  placeholder="Saisissez votre réponse"
-                  rows={3}
-                  className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm outline-none"
-                />
-              ) : (
-                <input
-                  readOnly={!interactive}
-                  value={value}
-                  onChange={(event) =>
-                    setCustomAnswers((current) => ({ ...current, [field.id]: event.target.value }))
-                  }
-                  placeholder="Saisissez votre réponse"
-                  className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm outline-none"
-                />
-              )}
-            </label>
+            <div key={field.id} className="block">
+              <span className="mb-1 block text-xs font-medium text-slate-600">
+                {field.label}
+                {field.required ? <span className="text-red-500"> *</span> : null}
+              </span>
+              <BookingCustomFieldControl
+                field={field}
+                value={value}
+                interactive={interactive}
+                onChange={(next) =>
+                  setCustomAnswers((current) => ({ ...current, [field.id]: next }))
+                }
+              />
+            </div>
           )
         })}
 
@@ -518,6 +990,11 @@ export function NativeSchedulingEditorView({
   bookingFields = [],
   selectedFieldId,
   onSelectField,
+  onOpenFieldSettings,
+  onDuplicateField,
+  onDeleteField,
+  onChangeFieldCatalog,
+  onUpdateFieldLabel,
   onEnterBooking,
   onEnterEvent,
   formId,
@@ -532,7 +1009,7 @@ export function NativeSchedulingEditorView({
   const showForm = isEditorPreview ? viewMode === 'booking' : Boolean(selectedSlot)
 
   return (
-    <div className="relative w-full max-w-[920px] rounded-2xl bg-white px-6 py-6 shadow-[0_8px_30px_rgba(0,0,0,0.12)]">
+    <div className="relative w-full max-w-[920px] overflow-visible rounded-2xl bg-white px-6 py-6 shadow-[0_8px_30px_rgba(0,0,0,0.12)]">
       {showForm ? (
         <BookingFormView
           meta={meta}
@@ -540,6 +1017,11 @@ export function NativeSchedulingEditorView({
           bookingFields={bookingFields}
           selectedFieldId={selectedFieldId}
           onSelectField={onSelectField}
+          onOpenFieldSettings={onOpenFieldSettings}
+          onDuplicateField={onDuplicateField}
+          onDeleteField={onDeleteField}
+          onChangeFieldCatalog={onChangeFieldCatalog}
+          onUpdateFieldLabel={onUpdateFieldLabel}
           selectedDate={selectedDate}
           selectedSlot={selectedSlot}
           formId={formId}
@@ -547,10 +1029,13 @@ export function NativeSchedulingEditorView({
           onBooked={onBooked}
           onFieldAnswers={onFieldAnswers}
           previousEventId={previousEventId}
-          onBack={() => {
-            setSelectedSlot(null)
-            onEnterEvent?.()
-          }}
+          onBack={
+            isEditorPreview
+              ? () => onEnterEvent?.()
+              : () => {
+                  setSelectedSlot(null)
+                }
+          }
         />
       ) : (
         <EventCalendarView

@@ -1,8 +1,12 @@
-import { useState, type ReactNode } from 'react'
+import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
+import { useNavigate } from 'react-router-dom'
+import { changePassword, deleteAccount, updateProfile } from '../../api/authApi'
+import { toUserFacingErrorMessage } from '../../api/client'
 import { ApiError } from '../../auth/types'
 import { setOAuthReturnPath, useAuth } from '../../auth/AuthContext'
 import { displayNameFromUser, formatRoleLabel } from '../../auth/userDisplay'
 import { DashboardLayout } from './DashboardLayout'
+import { ConfirmActionModal } from '../ui/ConfirmActionModal'
 
 const BACKEND_URL = (import.meta.env.VITE_BACKEND_URL as string | undefined)?.replace(/\/$/, '')
   || 'http://localhost:8080'
@@ -32,22 +36,40 @@ function ProfileField({
   type = 'text',
   disabled = true,
   placeholder,
+  onChange,
+  autoComplete,
+  name,
+  required,
 }: {
   label: string
   value: string
   type?: 'text' | 'email' | 'password'
   disabled?: boolean
   placeholder?: string
+  onChange?: (value: string) => void
+  autoComplete?: string
+  name?: string
+  required?: boolean
 }) {
+  const isControlledEditable = !disabled && onChange !== undefined
+
   return (
     <label className="block">
       <span className="mb-1.5 block text-sm font-medium text-slate-700">{label}</span>
       <input
         type={type}
+        name={name}
         value={value}
         disabled={disabled}
         placeholder={placeholder}
         readOnly={disabled}
+        autoComplete={autoComplete}
+        required={required}
+        onChange={
+          isControlledEditable
+            ? (event) => onChange(event.target.value)
+            : undefined
+        }
         className="w-full rounded-xl border border-slate-200 px-4 py-3 text-sm text-slate-900 outline-none transition focus:border-[#2563eb] focus:ring-2 focus:ring-[#2563eb]/20 disabled:bg-slate-50 disabled:text-slate-500"
       />
     </label>
@@ -69,6 +91,100 @@ function SectionCard({
       {description && <p className="mt-1 text-sm text-slate-500">{description}</p>}
       <div className="mt-5">{children}</div>
     </section>
+  )
+}
+
+function ProfileInfoSection() {
+  const { user, refreshProfile } = useAuth()
+  const derived = displayNameFromUser(user)
+  const [firstName, setFirstName] = useState(derived.firstName)
+  const [lastName, setLastName] = useState(derived.lastName)
+  const [loading, setLoading] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const [success, setSuccess] = useState<string | null>(null)
+
+  const email = user?.email ?? ''
+  const role = formatRoleLabel(user?.role)
+
+  useEffect(() => {
+    const next = displayNameFromUser(user)
+    setFirstName(next.firstName)
+    setLastName(next.lastName)
+  }, [user?.id, user?.fullName, user?.email])
+
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    setError(null)
+    setSuccess(null)
+
+    const trimmedFirst = firstName.trim()
+    const trimmedLast = lastName.trim()
+    if (!trimmedFirst || !trimmedLast) {
+      setError('Le prénom et le nom sont obligatoires.')
+      return
+    }
+
+    setLoading(true)
+    try {
+      await updateProfile({ firstName: trimmedFirst, lastName: trimmedLast })
+      await refreshProfile()
+      setSuccess('Profil mis à jour.')
+    } catch (err) {
+      setError(toUserFacingErrorMessage(err))
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  return (
+    <SectionCard
+      title="Informations du profil"
+      description="Vous pouvez modifier votre prénom et votre nom. L’e-mail et le rôle ne sont pas modifiables."
+    >
+      <form className="grid gap-4 sm:grid-cols-2" onSubmit={handleSubmit}>
+        <ProfileField
+          label="Prénom"
+          value={firstName}
+          onChange={setFirstName}
+          disabled={false}
+          autoComplete="given-name"
+          name="firstName"
+          required
+        />
+        <ProfileField
+          label="Nom"
+          value={lastName}
+          onChange={setLastName}
+          disabled={false}
+          autoComplete="family-name"
+          name="lastName"
+          required
+        />
+        <div className="sm:col-span-2">
+          <ProfileField label="Email" type="email" value={email} />
+        </div>
+        <div className="sm:col-span-2">
+          <ProfileField label="Rôle" value={role} />
+        </div>
+
+        {success ? (
+          <p className="sm:col-span-2 text-sm text-emerald-700" role="status">{success}</p>
+        ) : null}
+        {error ? (
+          <p className="sm:col-span-2 text-sm text-red-700" role="alert">{error}</p>
+        ) : null}
+
+        <div className="sm:col-span-2">
+          <button
+            type="submit"
+            disabled={loading}
+            className="rounded-xl bg-[#2563eb] px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-[#1d4ed8] disabled:cursor-not-allowed disabled:opacity-60"
+          >
+            {loading ? 'Enregistrement…' : 'Enregistrer le profil'}
+          </button>
+        </div>
+      </form>
+    </SectionCard>
   )
 }
 
@@ -187,12 +303,194 @@ function LinkedAccountsSection() {
   )
 }
 
-export function AccountPage() {
-  const { user } = useAuth()
-  const { firstName, lastName } = displayNameFromUser(user)
-  const email = user?.email ?? ''
-  const role = formatRoleLabel(user?.role)
+function PasswordSecuritySection() {
+  const { user, refreshProfile } = useAuth()
+  const passwordEnabled = Boolean(user?.passwordEnabled)
+  const [currentPassword, setCurrentPassword] = useState('')
+  const [newPassword, setNewPassword] = useState('')
+  const [confirmPassword, setConfirmPassword] = useState('')
+  const [loading, setLoading] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const [success, setSuccess] = useState<string | null>(null)
 
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    setError(null)
+    setSuccess(null)
+
+    if (newPassword !== confirmPassword) {
+      setError('La confirmation ne correspond pas au nouveau mot de passe.')
+      return
+    }
+
+    setLoading(true)
+    try {
+      const response = await changePassword({
+        currentPassword: passwordEnabled ? currentPassword : undefined,
+        newPassword,
+      })
+      setSuccess(response.message)
+      setCurrentPassword('')
+      setNewPassword('')
+      setConfirmPassword('')
+      await refreshProfile()
+    } catch (err) {
+      setError(toUserFacingErrorMessage(err))
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  return (
+    <SectionCard
+      title="Sécurité"
+      description={
+        passwordEnabled
+          ? 'Modifiez le mot de passe utilisé pour vous connecter avec votre e-mail.'
+          : 'Définissez un mot de passe pour pouvoir aussi vous connecter avec votre e-mail.'
+      }
+    >
+      <form className="grid gap-4" onSubmit={handleSubmit}>
+        {passwordEnabled ? (
+          <ProfileField
+            label="Mot de passe actuel"
+            type="password"
+            value={currentPassword}
+            onChange={setCurrentPassword}
+            disabled={false}
+            autoComplete="current-password"
+            name="currentPassword"
+            required
+            placeholder="••••••••"
+          />
+        ) : null}
+        <ProfileField
+          label="Nouveau mot de passe"
+          type="password"
+          value={newPassword}
+          onChange={setNewPassword}
+          disabled={false}
+          autoComplete="new-password"
+          name="newPassword"
+          required
+          placeholder="8+ caractères, 1 majuscule, 1 chiffre ou symbole"
+        />
+        <ProfileField
+          label="Confirmer le nouveau mot de passe"
+          type="password"
+          value={confirmPassword}
+          onChange={setConfirmPassword}
+          disabled={false}
+          autoComplete="new-password"
+          name="confirmPassword"
+          required
+          placeholder="••••••••"
+        />
+
+        {success ? (
+          <p className="text-sm text-emerald-700" role="status">{success}</p>
+        ) : null}
+        {error ? (
+          <p className="text-sm text-red-700" role="alert">{error}</p>
+        ) : null}
+
+        <button
+          type="submit"
+          disabled={loading}
+          className="mt-2 w-fit rounded-xl bg-[#2563eb] px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-[#1d4ed8] disabled:cursor-not-allowed disabled:opacity-60"
+        >
+          {loading
+            ? 'Enregistrement…'
+            : passwordEnabled
+              ? 'Changer le mot de passe'
+              : 'Définir un mot de passe'}
+        </button>
+      </form>
+    </SectionCard>
+  )
+}
+
+function DangerZoneSection() {
+  const { user, logout } = useAuth()
+  const navigate = useNavigate()
+  const email = user?.email ?? ''
+  const [confirmEmail, setConfirmEmail] = useState('')
+  const [loading, setLoading] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false)
+
+  function requestDelete() {
+    setError(null)
+    if (confirmEmail.trim().toLowerCase() !== email.trim().toLowerCase()) {
+      setError('Saisissez exactement l’e-mail de votre compte pour confirmer.')
+      return
+    }
+    setDeleteConfirmOpen(true)
+  }
+
+  async function confirmDeleteAccount() {
+    setError(null)
+    setLoading(true)
+    try {
+      await deleteAccount(confirmEmail.trim())
+      setDeleteConfirmOpen(false)
+      await logout()
+      navigate('/', { replace: true })
+    } catch (err) {
+      setError(toUserFacingErrorMessage(err))
+      setLoading(false)
+    }
+  }
+
+  return (
+    <SectionCard
+      title="Zone de danger"
+      description="La suppression est définitive : compte, intégrations et espaces dont vous êtes propriétaire."
+    >
+      <div className="space-y-4">
+        <ProfileField
+          label="Confirmez votre e-mail"
+          type="email"
+          value={confirmEmail}
+          onChange={setConfirmEmail}
+          disabled={false}
+          autoComplete="email"
+          name="confirmEmail"
+          placeholder={email || 'vous@exemple.com'}
+        />
+        {error ? (
+          <p className="text-sm text-red-700" role="alert">{error}</p>
+        ) : null}
+        <button
+          type="button"
+          disabled={loading || !confirmEmail.trim()}
+          onClick={() => requestDelete()}
+          className="rounded-xl bg-red-600 px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-red-700 disabled:cursor-not-allowed disabled:opacity-60"
+        >
+          {loading ? 'Suppression…' : 'Supprimer mon compte'}
+        </button>
+      </div>
+
+      {deleteConfirmOpen ? (
+        <ConfirmActionModal
+          title="Supprimer mon compte"
+          message="Votre compte sera définitivement supprimé. Les espaces dont vous êtes propriétaire le seront aussi. Cette action est irréversible."
+          busy={loading}
+          busyLabel="Suppression…"
+          error={error}
+          onCancel={() => {
+            setDeleteConfirmOpen(false)
+            setError(null)
+            setLoading(false)
+          }}
+          onConfirm={() => void confirmDeleteAccount()}
+        />
+      ) : null}
+    </SectionCard>
+  )
+}
+
+export function AccountPage() {
   return (
     <DashboardLayout>
       <main className="flex-1 px-5 py-8 sm:px-8 lg:px-10">
@@ -203,59 +501,10 @@ export function AccountPage() {
           </p>
 
           <div className="mt-8 space-y-6">
-            <SectionCard
-              title="Informations du profil"
-              description="Données issues de votre session (inscription ou connexion sociale)."
-            >
-              <div className="grid gap-4 sm:grid-cols-2">
-                <ProfileField label="Prénom" value={firstName} />
-                <ProfileField label="Nom" value={lastName} />
-                <div className="sm:col-span-2">
-                  <ProfileField label="Email" type="email" value={email} />
-                </div>
-                <div className="sm:col-span-2">
-                  <ProfileField label="Rôle" value={role} />
-                </div>
-              </div>
-            </SectionCard>
-
+            <ProfileInfoSection />
             <LinkedAccountsSection />
-
-            <SectionCard
-              title="Sécurité"
-              description="La modification du mot de passe sera disponible prochainement."
-            >
-              <div className="grid gap-4">
-                <ProfileField label="Mot de passe actuel" type="password" value="" placeholder="••••••••" />
-                <ProfileField label="Nouveau mot de passe" type="password" value="" placeholder="••••••••" />
-                <ProfileField
-                  label="Confirmer le nouveau mot de passe"
-                  type="password"
-                  value=""
-                  placeholder="••••••••"
-                />
-              </div>
-              <button
-                type="button"
-                disabled
-                className="mt-6 cursor-not-allowed rounded-xl border border-slate-200 px-5 py-2.5 text-sm font-medium text-slate-400"
-              >
-                Changer le mot de passe
-              </button>
-            </SectionCard>
-
-            <SectionCard
-              title="Zone de danger"
-              description="La suppression de compte sera disponible prochainement."
-            >
-              <button
-                type="button"
-                disabled
-                className="cursor-not-allowed rounded-xl bg-red-300 px-5 py-2.5 text-sm font-semibold text-white"
-              >
-                Supprimer mon compte
-              </button>
-            </SectionCard>
+            <PasswordSecuritySection />
+            <DangerZoneSection />
           </div>
         </div>
       </main>

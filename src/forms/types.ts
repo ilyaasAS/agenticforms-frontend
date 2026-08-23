@@ -96,7 +96,7 @@ export type FieldSettings = {
   captchaVersion?: 'invisible' | 'checkbox' | null
   /** Localisation / vocal — texte du bouton. */
   buttonLabel?: string | null
-  /** Enregistrement vocal — transcription IA (UI ; traitement plus tard). */
+  /** Enregistrement vocal — transcription via Web Speech API du navigateur. */
   enableTranscription?: boolean | null
   /** Choix multiple — style d’affichage des options. */
   choiceStyle?: 'bubble' | 'standard' | null
@@ -489,6 +489,8 @@ export type FormDetail = {
   progressBar?: ProgressBarConfigApi | null
   createdAt: string
   updatedAt: string
+  publishedAt?: string | null
+  hasUnpublishedChanges?: boolean
 }
 
 export type LogicConditionApi = {
@@ -616,6 +618,7 @@ export type InProgressSession = {
   totalSteps: number
   progressPercent: number
   answers: Record<string, string | null>
+  respondentEmail?: string | null
   updatedAt: string
   createdAt: string
 }

@@ -26,6 +26,8 @@ type FormStartModalProps = {
   onClose: () => void
 }
 
+const CONNECT_START_COMING_SOON = true
+
 const formStartOptions = [
   {
     id: 'blank',
@@ -33,6 +35,7 @@ const formStartOptions = [
     description: 'Partir de zéro',
     icon: 'blank' as const,
     iconBg: 'bg-amber-50 text-amber-600',
+    comingSoon: false,
   },
   {
     id: 'ai',
@@ -40,6 +43,7 @@ const formStartOptions = [
     description: 'Laissez l\'IA le construire pour vous',
     icon: 'ai' as const,
     iconBg: 'bg-violet-50 text-violet-600',
+    comingSoon: false,
   },
   {
     id: 'connect',
@@ -47,8 +51,31 @@ const formStartOptions = [
     description: 'Avec des applications tierces',
     icon: 'connect' as const,
     iconBg: 'bg-transparent',
+    comingSoon: CONNECT_START_COMING_SOON,
   },
 ] as const
+
+function ComingSoonBadge() {
+  return (
+    <span className="inline-flex items-center gap-1 rounded-full bg-slate-200/90 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-slate-600">
+      <svg
+        xmlns="http://www.w3.org/2000/svg"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="2"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        className="h-3 w-3"
+        aria-hidden="true"
+      >
+        <rect x="5" y="11" width="14" height="10" rx="2" />
+        <path d="M8 11V8a4 4 0 0 1 8 0v3" />
+      </svg>
+      Bientôt
+    </span>
+  )
+}
 
 type Step =
   | 'start'
@@ -214,6 +241,7 @@ export function FormStartModal({ onClose }: FormStartModalProps) {
       return
     }
     if (id === 'connect') {
+      if (CONNECT_START_COMING_SOON) return
       setStep('pick')
     }
   }
@@ -322,14 +350,25 @@ export function FormStartModal({ onClose }: FormStartModalProps) {
         <p className="mb-4 text-center text-sm font-medium text-slate-500">Création du formulaire…</p>
       )}
       <div className="grid gap-4 sm:grid-cols-3">
-        {formStartOptions.map(({ id, title, description, icon, iconBg }) => (
+        {formStartOptions.map(({ id, title, description, icon, iconBg, comingSoon }) => (
           <button
             key={id}
             type="button"
-            disabled={isSaving}
+            disabled={isSaving || comingSoon}
+            title={comingSoon ? 'Bientôt disponible' : undefined}
+            aria-label={comingSoon ? `${title} — bientôt disponible` : title}
             onClick={() => handleOptionClick(id)}
-            className="flex flex-col items-center rounded-xl border border-slate-200 px-4 py-8 text-center transition hover:border-slate-300 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-60"
+            className={`relative flex flex-col items-center rounded-xl border border-slate-200 px-4 py-8 text-center transition disabled:cursor-not-allowed ${
+              comingSoon
+                ? 'cursor-not-allowed opacity-70'
+                : 'hover:border-slate-300 hover:bg-slate-50 disabled:opacity-60'
+            }`}
           >
+            {comingSoon ? (
+              <span className="absolute left-3 top-3">
+                <ComingSoonBadge />
+              </span>
+            ) : null}
             {icon === 'connect' ? (
               <span className="mb-4">
                 <ConnectAppsStack />
@@ -353,10 +392,12 @@ export function FormStartModal({ onClose }: FormStartModalProps) {
 
       <button
         type="button"
-        disabled={isSaving}
-        onClick={() => setStep('import')}
-        className="mt-6 flex w-full items-center justify-center gap-2 text-sm font-medium text-slate-600 underline decoration-dotted underline-offset-4 transition hover:text-slate-900 disabled:opacity-60"
+        disabled
+        title="Bientôt disponible"
+        aria-label="Importer depuis d'autres sources — bientôt disponible"
+        className="mt-6 flex w-full cursor-not-allowed items-center justify-center gap-2 text-sm font-medium text-slate-400"
       >
+        <ComingSoonBadge />
         <ImportIcon />
         Importer depuis d&apos;autres sources
       </button>

@@ -15,11 +15,13 @@ import {
   deleteForm as deleteFormRequest,
   deleteFormField,
   getForm,
+  publishForm as publishFormRequest,
   reorderFormFields,
   updateForm,
   updateFormField,
 } from '../../../api/formApi'
 import { syncFormQuestions } from '../../../forms/formFieldSync'
+import { sanitizeFieldCaption } from '../../builder/fields/captionSanitize'
 import {
   apiDetailToEntity,
   applyQuestionsToEntity,
@@ -28,7 +30,6 @@ import {
   fieldToQuestion,
   pagesToApi,
   questionToCreateFieldPayload,
-  statusFromPublished,
   syncCoverTitleWithFormTitle,
 } from '../../../forms/formMapper'
 import type {
@@ -55,6 +56,7 @@ import {
 } from './formData'
 import { createEndingBlock } from '../../builder/ending/endingTypes'
 import { DEFAULT_LOGIN_CONFIG } from '../../builder/login/loginTypes'
+import { defaultPaymentConfig } from '../../builder/payment'
 
 export type CreateFormOnApiOptions = {
   title?: string
@@ -162,6 +164,27 @@ export function FormEditorProvider({ children }: { children: ReactNode }) {
   const toastTimerRef = useRef<number | null>(null)
 
   const clearError = useCallback(() => setError(null), [])
+
+  const markLocalUnpublished = useCallback(() => {
+    const current = formRef.current
+    if (current.hasUnpublishedChanges) return
+    const next = { ...current, hasUnpublishedChanges: true }
+    setForm(next)
+    formRef.current = next
+  }, [])
+
+  /** Aligne le flag local sur la réponse API (updateForm / publish). */
+  const syncUnpublishedFromDetail = useCallback((detail: { hasUnpublishedChanges?: boolean }) => {
+    if (detail.hasUnpublishedChanges == null) {
+      markLocalUnpublished()
+      return
+    }
+    const current = formRef.current
+    if (current.hasUnpublishedChanges === detail.hasUnpublishedChanges) return
+    const next = { ...current, hasUnpublishedChanges: detail.hasUnpublishedChanges }
+    setForm(next)
+    formRef.current = next
+  }, [markLocalUnpublished])
 
   const clearPageClipboardToast = useCallback(() => {
     setPageClipboardToast(null)
@@ -370,13 +393,15 @@ export function FormEditorProvider({ children }: { children: ReactNode }) {
       }
       const workspaceId = requireWorkspaceId(activeWorkspaceId)
       const previous = formRef.current
-      const next = syncCoverTitleWithFormTitle(previous, trimmed)
+      markLocalUnpublished()
+      const next = syncCoverTitleWithFormTitle(formRef.current, trimmed)
       setForm(next)
       formRef.current = next
       setIsSaving(true)
       setError(null)
       try {
-        await updateForm(workspaceId, previous.id_form, { title: trimmed })
+        const detail = await updateForm(workspaceId, previous.id_form, { title: trimmed })
+        syncUnpublishedFromDetail(detail)
       } catch (err) {
         setForm(previous)
         formRef.current = previous
@@ -386,22 +411,24 @@ export function FormEditorProvider({ children }: { children: ReactNode }) {
         setIsSaving(false)
       }
     },
-    [activeWorkspaceId],
+    [activeWorkspaceId, markLocalUnpublished, syncUnpublishedFromDetail],
   )
 
   const setFormTitle = useCallback((title: string) => {
+    markLocalUnpublished()
     setForm((current) => {
       const next = syncCoverTitleWithFormTitle(current, title)
       formRef.current = next
       return next
     })
-  }, [])
+  }, [markLocalUnpublished])
 
   const setTheme = useCallback(
     (themeId: FormThemeId) => {
       const workspaceId = activeWorkspaceId
       const previous = formRef.current
-      const next = { ...previous, themeId }
+      markLocalUnpublished()
+      const next = { ...formRef.current, themeId }
       setForm(next)
       formRef.current = next
 
@@ -413,7 +440,8 @@ export function FormEditorProvider({ children }: { children: ReactNode }) {
         setIsSaving(true)
         setError(null)
         try {
-          await updateForm(workspaceId, previous.id_form, { themeId })
+          const detail = await updateForm(workspaceId, previous.id_form, { themeId })
+          syncUnpublishedFromDetail(detail)
         } catch (err) {
           setForm(previous)
           formRef.current = previous
@@ -423,10 +451,11 @@ export function FormEditorProvider({ children }: { children: ReactNode }) {
         }
       })()
     },
-    [activeWorkspaceId],
+    [activeWorkspaceId, markLocalUnpublished, syncUnpublishedFromDetail],
   )
 
   const setBackgroundImage = useCallback((backgroundImage: string | null) => {
+    // Image de fond éditeur (session) — n’entre pas dans le snapshot public.
     setForm((current) => {
       const next = {
         ...current,
@@ -450,6 +479,7 @@ export function FormEditorProvider({ children }: { children: ReactNode }) {
   }, [])
 
   const updatePage = useCallback((pageId: string, patch: Partial<FormPage>) => {
+    markLocalUnpublished()
     setForm((current) => {
       const next = {
         ...current,
@@ -458,15 +488,16 @@ export function FormEditorProvider({ children }: { children: ReactNode }) {
       formRef.current = next
       return next
     })
-  }, [])
+  }, [markLocalUnpublished])
 
   const setProgressBar = useCallback((progressBar: FormEntity['progressBar']) => {
+    markLocalUnpublished()
     setForm((current) => {
       const next = { ...current, progressBar }
       formRef.current = next
       return next
     })
-  }, [])
+  }, [markLocalUnpublished])
 
   const addPage = useCallback((
     type: FormPageType,
@@ -581,45 +612,7 @@ export function FormEditorProvider({ children }: { children: ReactNode }) {
           }
         : type === 'payment'
           ? {
-              paymentConfig: {
-                paymentType: 'one_time' as const,
-                productName: '',
-                productDescription: '',
-                amount: 10,
-                currency: 'USD',
-                billingInterval: 'month' as const,
-                imageUrl: null,
-                checkoutTitle: 'Complete checkout',
-                allowDiscountCodes: false,
-                collectEmails: false,
-                includeFreeTrial: false,
-                freeTrialDays: '14',
-                suggestPresetAmount: false,
-                presetAmount: 10,
-                defineLimits: false,
-                minAmount: 1,
-                maxAmount: 100,
-                prefillFields: false,
-                prefillEmailRef: '',
-                prefillNameRef: '',
-                prefillPhoneRef: '',
-                prefillDiscountRef: '',
-                paymentMethods: ['card' as const],
-                stripePaymentDescription: 'Form payment',
-                buttonText: '',
-                showTestimonial: false,
-                testimonial: {
-                  name: 'Leslie Alexander',
-                  handle: '@lesliealexander',
-                  text:
-                    'Lorem ipsum dolor sit amet, consectetur adipiscing elit. Sed do eiusmod tempor incididunt ut labore et dolore magna aliqua.',
-                  imageUrl: null,
-                },
-                showWarning: false,
-                warningText:
-                  'By providing your card information, you allow this form to charge your card for future payments in accordance with their terms.',
-                sendReceipt: false,
-              },
+              paymentConfig: defaultPaymentConfig('one_time'),
             }
           : {}),
     }
@@ -650,20 +643,22 @@ export function FormEditorProvider({ children }: { children: ReactNode }) {
     const next = { ...current, pages }
     formRef.current = next
     setForm(next)
+    markLocalUnpublished()
     activePageIdRef.current = id
       setActivePageId(id)
     void (async () => {
       try {
         const workspaceId = requireWorkspaceId(activeWorkspaceId)
-        await updateForm(workspaceId, formRef.current.id_form, {
+        const detail = await updateForm(workspaceId, formRef.current.id_form, {
           pages: pagesToApi(formRef.current.pages),
         })
+        syncUnpublishedFromDetail(detail)
       } catch (err) {
         setError(toUserFacingErrorMessage(err))
       }
     })()
     return id
-  }, [activeWorkspaceId])
+  }, [activeWorkspaceId, markLocalUnpublished, syncUnpublishedFromDetail])
 
   const setFormStatus = useCallback(
     async (status: FormStatus) => {
@@ -673,17 +668,28 @@ export function FormEditorProvider({ children }: { children: ReactNode }) {
         ...previous,
         status,
         published: status === 'PUBLISHED',
+        hasUnpublishedChanges:
+          status === 'PUBLISHED' ? previous.hasUnpublishedChanges : true,
       }
       setForm(next)
       formRef.current = next
       setIsSaving(true)
       setError(null)
       try {
-        await updateForm(workspaceId, previous.id_form, {
+        const detail = await updateForm(workspaceId, previous.id_form, {
           status,
           title: previous.title,
           themeId: previous.themeId,
         })
+        const synced = {
+          ...formRef.current,
+          status: detail.status,
+          published: detail.status === 'PUBLISHED',
+          hasUnpublishedChanges: detail.hasUnpublishedChanges ?? formRef.current.hasUnpublishedChanges,
+          publishedAt: detail.publishedAt ?? formRef.current.publishedAt,
+        }
+        setForm(synced)
+        formRef.current = synced
       } catch (err) {
         setForm(previous)
         formRef.current = previous
@@ -697,8 +703,28 @@ export function FormEditorProvider({ children }: { children: ReactNode }) {
   )
 
   const publishForm = useCallback(async () => {
-    await setFormStatus(statusFromPublished(true))
-  }, [setFormStatus])
+    const workspaceId = requireWorkspaceId(activeWorkspaceId)
+    const previous = formRef.current
+    setIsSaving(true)
+    setError(null)
+    try {
+      const detail = await publishFormRequest(workspaceId, previous.id_form)
+      const synced = {
+        ...previous,
+        status: detail.status,
+        published: detail.status === 'PUBLISHED',
+        hasUnpublishedChanges: detail.hasUnpublishedChanges ?? false,
+        publishedAt: detail.publishedAt ?? new Date().toISOString(),
+      }
+      setForm(synced)
+      formRef.current = synced
+    } catch (err) {
+      setError(toUserFacingErrorMessage(err))
+      throw err
+    } finally {
+      setIsSaving(false)
+    }
+  }, [activeWorkspaceId])
 
   const unpublishForm = useCallback(async () => {
     await setFormStatus('DRAFT')
@@ -718,10 +744,11 @@ export function FormEditorProvider({ children }: { children: ReactNode }) {
       const previous = formRef.current
       const normalized =
         description == null || description.trim() === '' ? null : description.trim()
-      const coverId = previous.pages.find((page) => page.type === 'cover')?.id
+      markLocalUnpublished()
+      const coverId = formRef.current.pages.find((page) => page.type === 'cover')?.id
       const next = {
-        ...previous,
-        pages: previous.pages.map((page) =>
+        ...formRef.current,
+        pages: formRef.current.pages.map((page) =>
           page.id === coverId ? { ...page, description: normalized ?? '' } : page,
         ),
       }
@@ -730,7 +757,8 @@ export function FormEditorProvider({ children }: { children: ReactNode }) {
       setIsSaving(true)
       setError(null)
       try {
-        await updateForm(workspaceId, previous.id_form, { description: normalized })
+        const detail = await updateForm(workspaceId, previous.id_form, { description: normalized })
+        syncUnpublishedFromDetail(detail)
       } catch (err) {
         setForm(previous)
         formRef.current = previous
@@ -740,7 +768,7 @@ export function FormEditorProvider({ children }: { children: ReactNode }) {
         setIsSaving(false)
       }
     },
-    [activeWorkspaceId],
+    [activeWorkspaceId, markLocalUnpublished, syncUnpublishedFromDetail],
   )
 
   const deleteCurrentForm = useCallback(async () => {
@@ -763,11 +791,14 @@ export function FormEditorProvider({ children }: { children: ReactNode }) {
     async (questions: FormQuestion[]) => {
       const workspaceId = requireWorkspaceId(activeWorkspaceId)
       const current = formRef.current
+      markLocalUnpublished()
       setIsSaving(true)
       setError(null)
       try {
         const synced = await syncFormQuestions(workspaceId, current.id_form, questions)
-        return applyQuestions(synced)
+        const next = applyQuestions(synced)
+        markLocalUnpublished()
+        return next
       } catch (err) {
         setError(toUserFacingErrorMessage(err))
         throw err
@@ -775,7 +806,7 @@ export function FormEditorProvider({ children }: { children: ReactNode }) {
         setIsSaving(false)
       }
     },
-    [activeWorkspaceId, applyQuestions],
+    [activeWorkspaceId, applyQuestions, markLocalUnpublished],
   )
 
   const addField = useCallback(
@@ -791,7 +822,9 @@ export function FormEditorProvider({ children }: { children: ReactNode }) {
           payload.fieldType === 'SINGLE_CHOICE' ||
           payload.fieldType === 'MULTIPLE_CHOICE' ||
           payload.fieldType === 'CHECKBOX' ||
-          payload.fieldType === 'CHOICE_MATRIX'
+          payload.fieldType === 'CHOICE_MATRIX' ||
+          payload.fieldType === 'DROPDOWN' ||
+          payload.fieldType === 'MULTISELECT'
         const emptyOptions = !payload.options || payload.options.length === 0
         const created = await createFormField(workspaceId, current.id_form, {
           ...payload,
@@ -828,6 +861,7 @@ export function FormEditorProvider({ children }: { children: ReactNode }) {
           )
           applyQuestions(nextQuestions)
         }
+        markLocalUnpublished()
         return question
       } catch (err) {
         setError(toUserFacingErrorMessage(err))
@@ -836,7 +870,7 @@ export function FormEditorProvider({ children }: { children: ReactNode }) {
         setIsSaving(false)
       }
     },
-    [activeWorkspaceId, applyQuestions],
+    [activeWorkspaceId, applyQuestions, markLocalUnpublished],
   )
 
   const addCatalogElement = useCallback(
@@ -861,13 +895,27 @@ export function FormEditorProvider({ children }: { children: ReactNode }) {
     async (fieldId: number, payload: UpdateFormFieldPayload) => {
       const workspaceId = requireWorkspaceId(activeWorkspaceId)
       const current = formRef.current
-      const before = collectFormQuestions(current)
+      // Inclure les champs des pages scheduling (sinon applyQuestions les efface).
+      const before = current.pages.flatMap((page) => page.questions)
       const optimistic = before.map((item) => {
         if (item.id_question !== fieldId) return item
+        const nextLabel =
+          payload.label !== undefined ? payload.label : item.texte_question
+        let nextSettings =
+          payload.settings !== undefined
+            ? payload.fieldType !== undefined
+              ? payload.settings ?? undefined
+              : { ...(item.settings ?? {}), ...payload.settings }
+            : item.settings
+        if (nextSettings) {
+          const cleaned = sanitizeFieldCaption(nextLabel, nextSettings.caption)
+          if (cleaned !== (nextSettings.caption?.trim() || undefined)) {
+            nextSettings = { ...nextSettings, caption: cleaned }
+          }
+        }
         return {
           ...item,
-          texte_question:
-            payload.label !== undefined ? payload.label : item.texte_question,
+          texte_question: nextLabel,
           required:
             payload.required !== undefined ? Boolean(payload.required) : item.required,
           placeholder:
@@ -881,25 +929,61 @@ export function FormEditorProvider({ children }: { children: ReactNode }) {
                 ? []
                 : item.options,
           fieldType: payload.fieldType ?? item.fieldType,
-          settings:
-            payload.settings !== undefined
-              ? payload.fieldType !== undefined
-                ? payload.settings ?? undefined
-                : { ...(item.settings ?? {}), ...payload.settings }
-              : item.settings,
+          uiComponent:
+            payload.uiComponent !== undefined
+              ? payload.uiComponent ?? undefined
+              : item.uiComponent,
+          settings: nextSettings,
         }
       })
       applyQuestions(optimistic)
       setIsSaving(true)
       setError(null)
       try {
-        const updated = await updateFormField(workspaceId, current.id_form, fieldId, payload)
+        const target = before.find((item) => item.id_question === fieldId)
+        const nextLabel =
+          payload.label !== undefined ? payload.label : target?.texte_question
+        const shouldTouchSettings =
+          payload.settings !== undefined || payload.label !== undefined
+        const mergedSettings = shouldTouchSettings
+          ? payload.settings !== undefined
+            ? payload.fieldType !== undefined
+              ? payload.settings ?? {}
+              : { ...(target?.settings ?? {}), ...payload.settings }
+            : { ...(target?.settings ?? {}) }
+          : null
+        const apiPayload: UpdateFormFieldPayload = {
+          ...payload,
+          ...(mergedSettings
+            ? {
+                settings: {
+                  ...mergedSettings,
+                  caption: sanitizeFieldCaption(nextLabel, mergedSettings.caption),
+                },
+              }
+            : null),
+        }
+        const updated = await updateFormField(workspaceId, current.id_form, fieldId, apiPayload)
         const question = fieldToQuestion(updated)
-        const nextQuestions = collectFormQuestions(formRef.current).map((item) =>
-          item.id_question === fieldId ? question : item,
+        const cleanedCaption = sanitizeFieldCaption(
+          question.texte_question,
+          question.settings?.caption,
         )
+        const cleanedQuestion: FormQuestion =
+          cleanedCaption === (question.settings?.caption?.trim() || undefined)
+            ? question
+            : {
+                ...question,
+                settings: { ...(question.settings ?? {}), caption: cleanedCaption },
+              }
+        const nextQuestions = formRef.current.pages
+          .flatMap((page) => page.questions)
+          .map((item) =>
+            item.id_question === fieldId ? { ...item, ...cleanedQuestion } : item,
+          )
         applyQuestions(nextQuestions)
-        return question
+        markLocalUnpublished()
+        return cleanedQuestion
       } catch (err) {
         applyQuestions(before)
         setError(toUserFacingErrorMessage(err))
@@ -908,7 +992,7 @@ export function FormEditorProvider({ children }: { children: ReactNode }) {
         setIsSaving(false)
       }
     },
-    [activeWorkspaceId, applyQuestions],
+    [activeWorkspaceId, applyQuestions, markLocalUnpublished],
   )
 
   const deleteField = useCallback(
@@ -921,6 +1005,7 @@ export function FormEditorProvider({ children }: { children: ReactNode }) {
         await deleteFormField(workspaceId, current.id_form, fieldId)
         const next: FormEntity = {
           ...formRef.current,
+          hasUnpublishedChanges: true,
           pages: formRef.current.pages.map((page) => ({
             ...page,
             questions: page.questions.filter((item) => item.id_question !== fieldId),
@@ -973,6 +1058,7 @@ export function FormEditorProvider({ children }: { children: ReactNode }) {
       reordered.splice(target, 0, item)
       const withOrder = reordered.map((q, i) => ({ ...q, ordre: i + 1 }))
       applyQuestions(withOrder)
+      markLocalUnpublished()
       setIsSaving(true)
       setError(null)
       try {
@@ -980,6 +1066,7 @@ export function FormEditorProvider({ children }: { children: ReactNode }) {
           fieldIds: withOrder.map((q) => q.id_question),
         })
         applyQuestions(synced.map(fieldToQuestion))
+        markLocalUnpublished()
       } catch (err) {
         applyQuestions(questions)
         setError(toUserFacingErrorMessage(err))
@@ -988,7 +1075,7 @@ export function FormEditorProvider({ children }: { children: ReactNode }) {
         setIsSaving(false)
       }
     },
-    [activeWorkspaceId, applyQuestions],
+    [activeWorkspaceId, applyQuestions, markLocalUnpublished],
   )
 
   const moveFieldToIndex = useCallback(
@@ -1005,6 +1092,7 @@ export function FormEditorProvider({ children }: { children: ReactNode }) {
       reordered.splice(clamped, 0, item)
       const withOrder = reordered.map((q, i) => ({ ...q, ordre: i + 1 }))
       applyQuestions(withOrder)
+      markLocalUnpublished()
       setIsSaving(true)
       setError(null)
       try {
@@ -1012,6 +1100,7 @@ export function FormEditorProvider({ children }: { children: ReactNode }) {
           fieldIds: withOrder.map((q) => q.id_question),
         })
         applyQuestions(synced.map(fieldToQuestion))
+        markLocalUnpublished()
       } catch (err) {
         applyQuestions(questions)
         setError(toUserFacingErrorMessage(err))
@@ -1020,15 +1109,16 @@ export function FormEditorProvider({ children }: { children: ReactNode }) {
         setIsSaving(false)
       }
     },
-    [activeWorkspaceId, applyQuestions],
+    [activeWorkspaceId, applyQuestions, markLocalUnpublished],
   )
 
   const setLogicDocument = useCallback(
     async (payload: { logicRules: LogicRule[]; calculations: Calculation[] }) => {
       const workspaceId = requireWorkspaceId(activeWorkspaceId)
       const previous = formRef.current
+      markLocalUnpublished()
       const next: FormEntity = {
-        ...previous,
+        ...formRef.current,
         logicRules: payload.logicRules,
         calculations: payload.calculations,
       }
@@ -1037,11 +1127,12 @@ export function FormEditorProvider({ children }: { children: ReactNode }) {
       setIsSaving(true)
       setError(null)
       try {
-        await updateForm(workspaceId, previous.id_form, {
+        const detail = await updateForm(workspaceId, previous.id_form, {
           logicRules: payload.logicRules,
           calculations: payload.calculations,
           pages: pagesToApi(next.pages),
         })
+        syncUnpublishedFromDetail(detail)
       } catch (err) {
         setForm(previous)
         formRef.current = previous
@@ -1051,12 +1142,13 @@ export function FormEditorProvider({ children }: { children: ReactNode }) {
         setIsSaving(false)
       }
     },
-    [activeWorkspaceId],
+    [activeWorkspaceId, markLocalUnpublished, syncUnpublishedFromDetail],
   )
 
   const persistPages = useCallback(async () => {
     const workspaceId = requireWorkspaceId(activeWorkspaceId)
     const current = formRef.current
+    markLocalUnpublished()
     setIsSaving(true)
     setError(null)
     try {
@@ -1071,18 +1163,19 @@ export function FormEditorProvider({ children }: { children: ReactNode }) {
           }
         }
       }
-      await updateForm(workspaceId, current.id_form, {
-        pages: pagesToApi(current.pages),
-        logicRules: current.logicRules,
-        calculations: current.calculations,
-        progressBar: current.progressBar
+      const detail = await updateForm(workspaceId, current.id_form, {
+        pages: pagesToApi(formRef.current.pages),
+        logicRules: formRef.current.logicRules,
+        calculations: formRef.current.calculations,
+        progressBar: formRef.current.progressBar
           ? {
-              enabled: current.progressBar.enabled,
-              color: current.progressBar.color,
-              steps: current.progressBar.steps,
+              enabled: formRef.current.progressBar.enabled,
+              color: formRef.current.progressBar.color,
+              steps: formRef.current.progressBar.steps,
             }
           : { enabled: false, color: '#e8d5b7', steps: [] },
       })
+      syncUnpublishedFromDetail(detail)
     } catch (err) {
       if (err instanceof Error && err.message === 'cover_media_too_large') {
         throw err
@@ -1092,7 +1185,7 @@ export function FormEditorProvider({ children }: { children: ReactNode }) {
     } finally {
       setIsSaving(false)
     }
-  }, [activeWorkspaceId])
+  }, [activeWorkspaceId, markLocalUnpublished, syncUnpublishedFromDetail])
 
   const reorderPages = useCallback(
     async (fromIndex: number, toIndex: number) => {
@@ -1298,16 +1391,18 @@ export function FormEditorProvider({ children }: { children: ReactNode }) {
         const insertAt = index >= 0 ? index + 1 : pages.length
         pages.splice(insertAt, 0, newPage)
 
-        const next = { ...previous, pages }
+        const next = { ...previous, pages, hasUnpublishedChanges: true }
     setForm(next)
         formRef.current = next
         setActivePageId(newPage.id)
+        markLocalUnpublished()
 
-        await updateForm(workspaceId, previous.id_form, {
+        const detail = await updateForm(workspaceId, previous.id_form, {
           pages: pagesToApi(next.pages),
           logicRules: next.logicRules,
           calculations: next.calculations,
         })
+        syncUnpublishedFromDetail(detail)
         showPageClipboardToast('Page collée')
         return newPage
       } catch (err) {
@@ -1317,7 +1412,7 @@ export function FormEditorProvider({ children }: { children: ReactNode }) {
         setIsSaving(false)
       }
     },
-    [activeWorkspaceId, showPageClipboardToast],
+    [activeWorkspaceId, markLocalUnpublished, showPageClipboardToast, syncUnpublishedFromDetail],
   )
 
   const deletePage = useCallback(

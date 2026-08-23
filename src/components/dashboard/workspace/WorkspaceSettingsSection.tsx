@@ -3,6 +3,7 @@ import { useAuth } from '../../../auth/AuthContext'
 import { toUserFacingErrorMessage } from '../../../api/client'
 import { useWorkspace } from '../../../workspace/WorkspaceContext'
 import { workspaceRoleLabel } from '../../../workspace/types'
+import { ConfirmActionModal } from '../../ui/ConfirmActionModal'
 
 function SectionCard({
   title,
@@ -45,6 +46,7 @@ export function WorkspaceSettingsSection() {
   const [isDeleting, setIsDeleting] = useState(false)
   const [transferTargetId, setTransferTargetId] = useState<number | ''>('')
   const [isTransferring, setIsTransferring] = useState(false)
+  const [pendingConfirm, setPendingConfirm] = useState<'delete' | 'transfer' | null>(null)
 
   useEffect(() => {
     if (activeWorkspace) {
@@ -85,13 +87,15 @@ export function WorkspaceSettingsSection() {
   }
 
   async function handleDeleteWorkspace() {
-    if (!window.confirm('Supprimer cet espace de travail ? Cette action est irréversible.')) {
-      return
-    }
+    setPendingConfirm('delete')
+  }
+
+  async function confirmDeleteWorkspace() {
     setLocalError(null)
     setIsDeleting(true)
     try {
       await deleteWorkspace()
+      setPendingConfirm(null)
     } catch (err) {
       setLocalError(toUserFacingErrorMessage(err))
     } finally {
@@ -104,19 +108,18 @@ export function WorkspaceSettingsSection() {
       setLocalError('Sélectionnez un membre pour le transfert.')
       return
     }
-    if (
-      !window.confirm(
-        'Transférer la propriété de cet espace ? Vous deviendrez administrateur.',
-      )
-    ) {
-      return
-    }
+    setPendingConfirm('transfer')
+  }
+
+  async function confirmTransferOwnership() {
+    if (transferTargetId === '') return
     setLocalError(null)
     setIsTransferring(true)
     try {
       await transferOwnership(transferTargetId)
       setTransferTargetId('')
       setSaveMessage('Propriété transférée.')
+      setPendingConfirm(null)
     } catch (err) {
       setLocalError(toUserFacingErrorMessage(err))
     } finally {
@@ -235,6 +238,38 @@ export function WorkspaceSettingsSection() {
       {isMembersLoading && (
         <p className="mt-4 text-xs text-slate-400">Mise à jour des membres…</p>
       )}
+
+      {pendingConfirm === 'delete' ? (
+        <ConfirmActionModal
+          title={`Supprimer « ${activeWorkspace.name} »`}
+          message="Cet espace de travail et tous ses formulaires seront définitivement supprimés. Cette action est irréversible."
+          busy={isDeleting}
+          busyLabel="Suppression…"
+          error={localError}
+          onCancel={() => {
+            setPendingConfirm(null)
+            setLocalError(null)
+          }}
+          onConfirm={() => void confirmDeleteWorkspace()}
+        />
+      ) : null}
+
+      {pendingConfirm === 'transfer' ? (
+        <ConfirmActionModal
+          title="Transférer la propriété"
+          message="Vous deviendrez administrateur de cet espace. Le nouveau propriétaire aura tous les droits."
+          confirmLabel="Oui"
+          confirmTone="primary"
+          busy={isTransferring}
+          busyLabel="Transfert…"
+          error={localError}
+          onCancel={() => {
+            setPendingConfirm(null)
+            setLocalError(null)
+          }}
+          onConfirm={() => void confirmTransferOwnership()}
+        />
+      ) : null}
     </SectionCard>
   )
 }

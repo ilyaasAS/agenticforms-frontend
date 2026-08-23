@@ -22,7 +22,7 @@ type ReviewPageViewProps = {
   /** Mode éditeur : pas d’action réelle. */
   preview?: boolean
   submitting?: boolean
-  onEditField?: (fieldId: number, sourcePageId: string | null) => void
+  onEditField?: (fieldId: number | null, sourcePageId: string | null) => void
   onSubmit?: () => void
   /** Optionnel : clic sur « Passer » (sinon = submit). */
   onSkip?: () => void
@@ -105,7 +105,11 @@ export function ReviewPageView({
             <ul className="divide-y" style={{ borderColor: theme.inputBorder }}>
               {rows.map((row) => (
                 <li
-                  key={row.fieldId}
+                  key={
+                    row.kind === 'scheduling'
+                      ? `scheduling-${row.sourcePageId ?? row.label}`
+                      : `field-${row.fieldId ?? row.label}`
+                  }
                   className="flex items-start justify-between gap-4 px-4 py-3"
                   style={{ borderColor: theme.inputBorder }}
                 >

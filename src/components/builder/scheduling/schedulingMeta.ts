@@ -436,6 +436,52 @@ export function isSchedulingSlotField(field: {
   return field.uiComponent === 'scheduling_page' || field.settings?.schedulingSlot === true
 }
 
+/** Libellés IA / placeholders qui ne doivent jamais s’afficher pour un créneau. */
+export function isBadSchedulingSlotLabel(label: string | null | undefined): boolean {
+  const raw = (label ?? '').trim()
+  if (!raw) return true
+  if (/^Parlez-nous de\s*:/i.test(raw)) return true
+  if (/^Votre réponse$/i.test(raw)) return true
+  if (/^Type your question/i.test(raw)) return true
+  return false
+}
+
+/**
+ * Libellé affiché pour un champ créneau (page Revoir, listes, etc.).
+ * Préfère le nom de l’événement / page, jamais un placeholder IA.
+ */
+export function schedulingSlotDisplayLabel(
+  fieldLabel: string | null | undefined,
+  page?: {
+    title?: string | null
+    navLabel?: string | null
+    description?: string | null
+  } | null,
+): string {
+  return schedulingPageReviewLabel(page, fieldLabel)
+}
+
+/** Libellé Revoir / listes pour une page planification (sans dépendre du champ créneau). */
+export function schedulingPageReviewLabel(
+  page?: {
+    title?: string | null
+    navLabel?: string | null
+    description?: string | null
+  } | null,
+  fieldLabel?: string | null,
+): string {
+  const meta = parseSchedulingMeta(page?.description)
+  const eventName = meta.eventName?.trim()
+  if (eventName) return eventName
+  const nav = page?.navLabel?.trim()
+  if (nav) return nav
+  const title = page?.title?.trim()
+  if (title) return title
+  const raw = (fieldLabel ?? '').trim()
+  if (!isBadSchedulingSlotLabel(raw)) return raw
+  return 'Planification'
+}
+
 export type SchedulingBookingAnswer = {
   label?: string
   startLabel?: string
@@ -542,6 +588,8 @@ export type NativeSchedulingSetupResult = {
   organizer: string
   organizerId: string
   hosts: string
+  additionalHostId: string
+  roundRobinHosts: string
 }
 
 export function schedulingHostLabel(fullName: string | null | undefined, email: string): string {

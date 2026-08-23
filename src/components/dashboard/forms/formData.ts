@@ -186,6 +186,9 @@ export type FormEntity = {
   /** @deprecated Préférer `status` — conservé pour les écrans Share/Publish existants. */
   published: boolean
   status: FormLifecycleStatus
+  /** true = brouillon plus récent que la dernière publication. */
+  hasUnpublishedChanges: boolean
+  publishedAt: string | null
   pages: FormPage[]
   /** Lien optionnel vers Agent_IA (MCD 0,1) */
   id_agent: number | null
@@ -533,6 +536,8 @@ export function createBlankForm(
     backgroundImage,
     published: false,
     status: 'DRAFT',
+    hasUnpublishedChanges: true,
+    publishedAt: null,
     id_agent: 1,
     logicRules: [],
     calculations: [],
@@ -647,6 +652,8 @@ export type IntegrationApp = {
   categories: IntegrationCategory[]
   badge?: 'Enterprise' | 'Paid'
   provider?: 'zapier' | 'make' | 'relay'
+  /** false = pas encore branché (badge Bientôt). Défaut : non disponible. */
+  available?: boolean
 }
 
 export const integrationCategories: Array<{ id: 'all' | IntegrationCategory; label: string }> = [

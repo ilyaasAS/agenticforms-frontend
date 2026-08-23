@@ -13,8 +13,10 @@ type FormEditorShellProps = {
 
 export function FormEditorShell({ activeTab, children, rightActions }: FormEditorShellProps) {
   const navigate = useNavigate()
-  const { form, publishForm, isSaving } = useFormEditor()
+  const { form, publishForm, error, clearError } = useFormEditor()
   const [showSettings, setShowSettings] = useState(false)
+  const [publishError, setPublishError] = useState<string | null>(null)
+  const [isPublishing, setIsPublishing] = useState(false)
 
   const tabs: Array<{ id: FormEditorTab; label: string; to: string }> = [
     { id: 'edit', label: 'Éditer', to: `/dashboard/forms/${form.id_form}/edit` },
@@ -24,10 +26,12 @@ export function FormEditorShell({ activeTab, children, rightActions }: FormEdito
   ]
 
   const isPublished = form.status === 'PUBLISHED'
+  const canPublish = !isPublished || form.hasUnpublishedChanges
+  const bannerError = publishError ?? error
 
   return (
-    <div className="flex min-h-screen flex-col bg-white font-sans text-slate-900">
-      <header className="flex items-center justify-between border-b border-slate-200 px-4 py-3">
+    <div className="flex h-dvh max-h-dvh flex-col overflow-hidden overscroll-none bg-white font-sans text-slate-900">
+      <header className="flex shrink-0 items-center justify-between border-b border-slate-200 px-4 py-3">
         <div className="flex items-center gap-3">
           <Link
             to="/dashboard"
@@ -64,37 +68,86 @@ export function FormEditorShell({ activeTab, children, rightActions }: FormEdito
 
         <div className="flex items-center gap-2">
           {rightActions}
-          <button
-            type="button"
-            onClick={() => setShowSettings(true)}
-            className="rounded-lg border border-slate-200 px-3 py-2 text-sm font-medium text-slate-700 transition hover:bg-slate-50"
-            title="Paramètres"
-          >
-            ⚙
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              if (form.id_form > 0) {
-                navigate(`/t/${form.id_form}?preview=1`)
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setShowSettings(true)}
+              className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-slate-200 text-sm font-medium text-slate-700 transition hover:bg-slate-50"
+              title="Paramètres"
+            >
+              ⚙
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                if (form.id_form > 0) {
+                  navigate(`/t/${form.id_form}?preview=1`)
+                }
+              }}
+              className="hidden h-9 shrink-0 items-center rounded-lg border border-slate-200 px-3 text-sm font-medium text-slate-700 transition hover:bg-slate-50 sm:inline-flex"
+            >
+              Aperçu
+            </button>
+            <button
+              type="button"
+              disabled={isPublishing || !canPublish}
+              onClick={() => {
+                setPublishError(null)
+                setIsPublishing(true)
+                void publishForm()
+                  .catch((err: unknown) => {
+                    setPublishError(
+                      err instanceof Error ? err.message : 'La publication a échoué. Réessayez.',
+                    )
+                  })
+                  .finally(() => setIsPublishing(false))
+              }}
+              className="inline-flex h-9 w-[7.25rem] shrink-0 items-center justify-center rounded-lg bg-slate-900 px-3 text-sm font-semibold text-white transition hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-60"
+              title={
+                !canPublish
+                  ? 'Aucune modification depuis la dernière publication'
+                  : isPublished
+                    ? 'Des modifications brouillon ne sont pas encore en ligne'
+                    : 'Publier la version actuelle'
               }
-            }}
-            className="hidden rounded-lg border border-slate-200 px-3 py-2 text-sm font-medium text-slate-700 transition hover:bg-slate-50 sm:inline-flex"
-          >
-            Aperçu
-          </button>
-          <button
-            type="button"
-            disabled={isSaving || isPublished}
-            onClick={() => void publishForm().catch(() => undefined)}
-            className="rounded-lg bg-slate-900 px-4 py-2 text-sm font-semibold text-white transition hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-60"
-          >
-            {isSaving ? '…' : isPublished ? '✓ Publié' : '⚡ Publier'}
-          </button>
+            >
+              <span className="inline-flex items-center gap-1.5 leading-none">
+                {!canPublish ? (
+                  <>
+                    <span aria-hidden="true">✓</span>
+                    Publié
+                  </>
+                ) : isPublishing ? (
+                  <span aria-hidden="true">…</span>
+                ) : (
+                  <>
+                    <span aria-hidden="true">⚡</span>
+                    Publier
+                  </>
+                )}
+              </span>
+            </button>
+          </div>
         </div>
       </header>
 
-      <div className="flex gap-1 overflow-x-auto border-b border-slate-200 px-4 py-2 md:hidden">
+      {bannerError ? (
+        <div className="flex shrink-0 items-center justify-between gap-3 border-b border-red-200 bg-red-50 px-4 py-2 text-sm text-red-700">
+          <span>{bannerError}</span>
+          <button
+            type="button"
+            className="font-medium underline"
+            onClick={() => {
+              setPublishError(null)
+              clearError()
+            }}
+          >
+            Fermer
+          </button>
+        </div>
+      ) : null}
+
+      <div className="flex shrink-0 gap-1 overflow-x-auto border-b border-slate-200 px-4 py-2 md:hidden">
         {tabs.map((tab) => (
           <Link
             key={tab.id}
@@ -108,7 +161,8 @@ export function FormEditorShell({ activeTab, children, rightActions }: FormEdito
         ))}
       </div>
 
-      <div className="min-h-0 flex-1">{children}</div>
+      {/* Zone unique scrollable : évite l’apparition/disparition de la scrollbar document */}
+      <div className="flex min-h-0 flex-1 flex-col overflow-hidden">{children}</div>
 
       {showSettings && <FormSettingsModal onClose={() => setShowSettings(false)} />}
     </div>

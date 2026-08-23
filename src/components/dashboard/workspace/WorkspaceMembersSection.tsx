@@ -3,6 +3,7 @@ import { useAuth } from '../../../auth/AuthContext'
 import { toUserFacingErrorMessage } from '../../../api/client'
 import { useWorkspace } from '../../../workspace/WorkspaceContext'
 import { workspaceRoleLabel, type WorkspaceRole } from '../../../workspace/types'
+import { ConfirmActionModal } from '../../ui/ConfirmActionModal'
 
 function SectionCard({
   title,
@@ -40,6 +41,12 @@ export function WorkspaceMembersSection() {
   const [inviteRole, setInviteRole] = useState<WorkspaceRole>('MEMBER')
   const [localError, setLocalError] = useState<string | null>(null)
   const [isInviting, setIsInviting] = useState(false)
+  const [removeTarget, setRemoveTarget] = useState<{
+    userId: number
+    isSelf: boolean
+    label: string
+  } | null>(null)
+  const [isRemoving, setIsRemoving] = useState(false)
 
   async function handleInvite(event: React.FormEvent) {
     event.preventDefault()
@@ -70,19 +77,21 @@ export function WorkspaceMembersSection() {
     }
   }
 
-  async function handleRemove(userId: number) {
-    const isSelf = user?.id === userId
-    const message = isSelf
-      ? 'Quitter cet espace de travail ?'
-      : 'Retirer ce membre de l’espace ?'
-    if (!window.confirm(message)) {
-      return
-    }
+  function requestRemove(userId: number, isSelf: boolean, label: string) {
+    setRemoveTarget({ userId, isSelf, label })
+  }
+
+  async function confirmRemove() {
+    if (!removeTarget) return
     setLocalError(null)
+    setIsRemoving(true)
     try {
-      await removeMember(userId)
+      await removeMember(removeTarget.userId)
+      setRemoveTarget(null)
     } catch (err) {
       setLocalError(toUserFacingErrorMessage(err))
+    } finally {
+      setIsRemoving(false)
     }
   }
 
@@ -94,6 +103,13 @@ export function WorkspaceMembersSection() {
       title="Membres"
       description="Gérez les personnes qui ont accès à cet espace de travail."
     >
+      <p className="mb-4 text-sm text-slate-600">
+        Pour la gestion complète de l’équipe (recherche, calendriers connectés, invitations), consultez la{' '}
+        <a href="/dashboard/team" className="font-medium text-[#2563eb] underline hover:text-blue-700">
+          page Équipe
+        </a>
+        .
+      </p>
       {displayError && (
         <p className="mb-4 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700" role="alert">
           {displayError}
@@ -182,7 +198,13 @@ export function WorkspaceMembersSection() {
                   {canRemove && (
                     <button
                       type="button"
-                      onClick={() => handleRemove(member.userId)}
+                      onClick={() =>
+                        requestRemove(
+                          member.userId,
+                          isSelf,
+                          member.fullName || member.email,
+                        )
+                      }
                       className="rounded-lg px-3 py-1.5 text-xs font-medium text-red-600 transition hover:bg-red-50"
                     >
                       {isSelf ? 'Quitter' : 'Retirer'}
@@ -194,6 +216,29 @@ export function WorkspaceMembersSection() {
           })}
         </ul>
       )}
+
+      {removeTarget ? (
+        <ConfirmActionModal
+          title={
+            removeTarget.isSelf
+              ? 'Quitter cet espace'
+              : `Retirer « ${removeTarget.label} »`
+          }
+          message={
+            removeTarget.isSelf
+              ? 'Vous n’aurez plus accès à cet espace de travail ni à ses formulaires.'
+              : 'Ce membre n’aura plus accès à cet espace de travail.'
+          }
+          busy={isRemoving}
+          busyLabel={removeTarget.isSelf ? 'Départ…' : 'Retrait…'}
+          error={localError}
+          onCancel={() => {
+            setRemoveTarget(null)
+            setLocalError(null)
+          }}
+          onConfirm={() => void confirmRemove()}
+        />
+      ) : null}
     </SectionCard>
   )
 }

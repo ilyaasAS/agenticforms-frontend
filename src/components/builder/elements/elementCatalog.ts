@@ -453,7 +453,7 @@ export const ELEMENT_CATALOG: CatalogElement[] = [
     label: 'Mot de passe',
     category: 'misc',
     fieldType: 'PASSWORD',
-    defaultLabel: 'Saisissez le mot de passe',
+    defaultLabel: 'Mot de passe',
     icon: Lock,
     badgeTone: 'misc',
   },

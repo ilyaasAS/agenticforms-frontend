@@ -592,6 +592,43 @@ export function FormWorkflowEditorPage() {
     return trigger.description
   }
 
+  // Feature non ouverte : bloquer l’accès URL directe sans supprimer le builder ci-dessous.
+  const WORKFLOWS_EDITOR_ENABLED = false
+  if (!WORKFLOWS_EDITOR_ENABLED) {
+    return (
+      <div className="flex min-h-screen flex-col items-center justify-center gap-4 bg-slate-50 p-6 text-center">
+        <span className="inline-flex items-center gap-1.5 rounded-full bg-slate-200/90 px-3 py-1 text-[11px] font-semibold uppercase tracking-wide text-slate-600">
+          <svg
+            xmlns="http://www.w3.org/2000/svg"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            className="h-3.5 w-3.5"
+            aria-hidden="true"
+          >
+            <rect x="5" y="11" width="14" height="10" rx="2" />
+            <path d="M8 11V8a4 4 0 0 1 8 0v3" />
+          </svg>
+          Bientôt
+        </span>
+        <h1 className="text-lg font-semibold text-slate-900">Nouveau flux de travail</h1>
+        <p className="max-w-sm text-sm text-slate-500">
+          Les workflows seront disponibles bientôt. Le builder reste dans le projet pour la suite.
+        </p>
+        <button
+          type="button"
+          onClick={() => navigate(backTo)}
+          className="rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-slate-800 hover:bg-slate-50"
+        >
+          Retour aux intégrations
+        </button>
+      </div>
+    )
+  }
+
   return (
     <div className="flex h-screen flex-col bg-white font-sans text-slate-900">
       <header className="flex items-center justify-between border-b border-slate-200 px-4 py-3">

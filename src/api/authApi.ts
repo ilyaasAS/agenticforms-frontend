@@ -43,9 +43,39 @@ export function fetchMe(): Promise<UserProfile> {
   return apiRequest<UserProfile>('/auth/me', { auth: false })
 }
 
+export function updateProfile(payload: {
+  firstName: string
+  lastName: string
+}): Promise<UserProfile> {
+  return apiRequest<UserProfile>('/auth/me', {
+    method: 'PUT',
+    body: payload,
+  })
+}
+
 export function unlinkOAuthProvider(provider: string): Promise<UserProfile> {
   return apiRequest<UserProfile>(`/auth/oauth/${encodeURIComponent(provider)}`, {
     method: 'DELETE',
+  })
+}
+
+export function changePassword(payload: {
+  currentPassword?: string
+  newPassword: string
+}): Promise<MessageResponse> {
+  return apiRequest<MessageResponse>('/auth/change-password', {
+    method: 'POST',
+    body: {
+      currentPassword: payload.currentPassword ?? '',
+      newPassword: payload.newPassword,
+    },
+  })
+}
+
+export function deleteAccount(confirmEmail: string): Promise<void> {
+  return apiRequest<void>('/auth/account', {
+    method: 'DELETE',
+    body: { confirmEmail },
   })
 }
 

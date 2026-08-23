@@ -127,9 +127,11 @@ export function AnalyticsDashboard({
         </section>
 
         <section className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
-          <h3 className="text-sm font-semibold text-slate-900">Abandon par étape</h3>
+          <h3 className="text-sm font-semibold text-slate-900">
+            Abandon par étape <span className="font-medium text-slate-500">(estimé)</span>
+          </h3>
           <p className="mt-0.5 text-xs text-slate-500">
-            Perte relative entre deux étapes du parcours répondant
+            Estimation à partir des réponses présentes dans les soumissions complètes
           </p>
           {dropOffByStep.length === 0 ? (
             <div className="mt-10 text-center text-sm text-slate-500">

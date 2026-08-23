@@ -2,6 +2,7 @@ import { HomePage } from './components/home/HomePage'
 import { DashboardPage } from './components/dashboard/DashboardPage'
 import { AccountPage } from './components/dashboard/AccountPage'
 import { SettingsPage } from './components/dashboard/SettingsPage'
+import { TeamMembersPage } from './components/dashboard/TeamMembersPage'
 import { AnalyticsPage } from './components/dashboard/AnalyticsPage'
 import { BookingsPage } from './components/dashboard/BookingsPage'
 import { FormEditorProvider } from './components/dashboard/forms/FormEditorContext'
@@ -29,7 +30,9 @@ import { CgvPage } from './components/legal/CgvPage'
 import { CguPage } from './components/legal/CguPage'
 import { MentionsLegalesPage } from './components/legal/MentionsLegalesPage'
 import { PrivacyPage } from './components/legal/PrivacyPage'
+import { AdminRoute } from './auth/AdminRoute'
 import { ProtectedRoute } from './auth/ProtectedRoute'
+import { AdminContactPage } from './components/dashboard/AdminContactPage'
 import { MeRedirect } from './auth/MeRedirect'
 import { BookingCancelPage } from './components/public/BookingCancelPage'
 import { PublicFormPage } from './components/public/PublicFormPage'
@@ -54,8 +57,10 @@ function App() {
         <Route path="/me" element={<MeRedirect />} />
 
         <Route path="/dashboard" element={<ProtectedRoute><DashboardPage /></ProtectedRoute>} />
+        <Route path="/admin/contact" element={<AdminRoute><AdminContactPage /></AdminRoute>} />
         <Route path="/dashboard/account" element={<ProtectedRoute><AccountPage /></ProtectedRoute>} />
         <Route path="/dashboard/settings" element={<ProtectedRoute><SettingsPage /></ProtectedRoute>} />
+        <Route path="/dashboard/team" element={<ProtectedRoute><TeamMembersPage /></ProtectedRoute>} />
         <Route path="/dashboard/analytics" element={<ProtectedRoute><AnalyticsPage /></ProtectedRoute>} />
         <Route path="/dashboard/bookings" element={<ProtectedRoute><BookingsPage /></ProtectedRoute>} />
 

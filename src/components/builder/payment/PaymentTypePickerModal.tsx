@@ -1,5 +1,5 @@
 import { useEffect } from 'react'
-import { X } from 'lucide-react'
+import { Lock, X } from 'lucide-react'
 import type { PaymentType } from './paymentTypes'
 
 type PaymentTypeOption = {
@@ -83,13 +83,20 @@ function PaymentTypeIcon({ kind }: { kind: PaymentTypeOption['icon'] }) {
 type PaymentTypePickerModalProps = {
   onClose: () => void
   onSelect: (type: PaymentType) => void
-  onLegacy?: () => void
+}
+
+function LegacyComingSoonBadge() {
+  return (
+    <span className="inline-flex items-center gap-1 rounded-full bg-slate-200/90 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-slate-600">
+      <Lock size={11} strokeWidth={2.25} aria-hidden />
+      Bientôt
+    </span>
+  )
 }
 
 export function PaymentTypePickerModal({
   onClose,
   onSelect,
-  onLegacy,
 }: PaymentTypePickerModalProps) {
   useEffect(() => {
     function onKey(event: KeyboardEvent) {
@@ -140,13 +147,15 @@ export function PaymentTypePickerModal({
         </div>
 
         <div className="border-t border-gray-100 px-6 py-3 text-center">
-          <button
-            type="button"
-            onClick={onLegacy}
-            className="text-xs text-slate-500 underline-offset-2 hover:text-slate-700 hover:underline"
+          <span
+            className="inline-flex cursor-not-allowed items-center gap-2 text-xs text-slate-400"
+            title="Bientôt disponible"
+            aria-label="Ou ajoutez une page de paiement héritée — bientôt disponible"
           >
+            <Lock size={13} strokeWidth={2} aria-hidden />
             Ou ajoutez une page de paiement héritée
-          </button>
+            <LegacyComingSoonBadge />
+          </span>
         </div>
       </div>
     </div>

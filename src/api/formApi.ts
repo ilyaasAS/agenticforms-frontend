@@ -11,6 +11,7 @@ import type {
   UpdateFormFieldPayload,
   UpdateFormPayload,
 } from '../forms/types'
+import type { PublicForm } from './publicFormApi'
 
 function formsBase(workspaceId: number): string {
   return `/v1/workspaces/${workspaceId}/forms`
@@ -43,6 +44,22 @@ export function updateForm(
     method: 'PATCH',
     body: payload,
   })
+}
+
+export function publishForm(
+  workspaceId: number,
+  formId: number,
+): Promise<FormDetail> {
+  return apiRequest<FormDetail>(`${formsBase(workspaceId)}/${formId}/publish`, {
+    method: 'POST',
+  })
+}
+
+export function getFormDraftPreview(
+  workspaceId: number,
+  formId: number,
+): Promise<PublicForm> {
+  return apiRequest<PublicForm>(`${formsBase(workspaceId)}/${formId}/draft-preview`)
 }
 
 export function deleteForm(workspaceId: number, formId: number): Promise<void> {

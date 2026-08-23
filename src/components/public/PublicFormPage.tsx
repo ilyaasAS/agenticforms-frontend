@@ -3,6 +3,7 @@ import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { Calendar, ChevronDown, ChevronLeft, Clock, Globe, GripVertical, Link as LinkIcon, Mail, MapPin, Mic, Palette, Phone, Square, User, Video } from 'lucide-react'
 import { fetchMe } from '../../api/authApi'
 import { toUserFacingErrorMessage } from '../../api/client'
+import { getFormDraftPreview } from '../../api/formApi'
 import {
   contactEnrichmentToRecord,
   contactFromProfile,
@@ -21,6 +22,7 @@ import {
   type PublicForm,
   type PublicFormField,
 } from '../../api/publicFormApi'
+import { useWorkspace } from '../../workspace/WorkspaceContext'
 import { getTheme, type FormThemeId } from '../dashboard/forms/formData'
 import { applyTemplatesToPublicField, resolveCoverButtonText, resolveTemplateTokens, type CoverButtonResolveContext } from '../builder/cover/coverButtonText'
 import { answersToEvalMap, evaluateCalculations } from '../../forms/calcEvaluate'
@@ -415,6 +417,7 @@ export function PublicFormPage() {
   const { formId: formIdParam } = useParams()
   const formId = Number(formIdParam)
   const isPreviewMode = searchParams.get('preview') === '1'
+  const { activeWorkspaceId } = useWorkspace()
 
   const [form, setForm] = useState<PublicForm | null>(null)
   const [loading, setLoading] = useState(true)
@@ -849,7 +852,11 @@ export function PublicFormPage() {
     clearRedirectTimer()
     const sid = getOrCreatePublicSessionId(formId)
     setSessionId(sid)
-    void getPublicForm(formId)
+    const loadForm =
+      isPreviewMode && activeWorkspaceId != null
+        ? getFormDraftPreview(activeWorkspaceId, formId)
+        : getPublicForm(formId)
+    void loadForm
       .then((data) => {
         if (cancelled) return
         const loadedPages = normalizePublicPagesOrder(data.pages ?? [])
@@ -963,7 +970,7 @@ export function PublicFormPage() {
       cancelled = true
       clearRedirectTimer()
     }
-  }, [formId, clearRedirectTimer])
+  }, [formId, clearRedirectTimer, isPreviewMode, activeWorkspaceId])
 
   useEffect(() => {
     if (!form) return
@@ -2783,20 +2790,35 @@ export function PublicFormPage() {
               theme={theme}
               submitting={submitting}
               visibilityCtx={visibilityCtx}
-              onEditField={(_fieldId, sourcePageId) => {
+              onEditField={(fieldId, sourcePageId) => {
                 if (!sourcePageId) return
                 const targetPage = pages.find((p) => p.id === sourcePageId)
                 if (targetPage?.type === 'scheduling') {
                   setNativeSchedulingConfirmed(false)
-                  if (schedulingSlotField) {
-                    setAnswer(schedulingSlotField.id, '')
+                  const targetFieldIds = new Set(targetPage.fieldIds ?? [])
+                  const slotId =
+                    fieldId != null &&
+                    targetFieldIds.has(fieldId) &&
+                    isSchedulingSlotField(fieldsById.get(fieldId) ?? {})
+                      ? fieldId
+                      : fields.find(
+                          (field) =>
+                            isSchedulingSlotField(field) && targetFieldIds.has(field.id),
+                        )?.id
+                  if (slotId != null) {
+                    setAnswer(slotId, '')
                   }
                 }
                 setVisitedPageIds((prev) =>
                   prev.includes(sourcePageId) ? prev : [...prev, sourcePageId],
                 )
                 setPageId(sourcePageId)
-                setFieldIndex(0)
+                if (fieldId != null) {
+                  const index = fields.findIndex((field) => field.id === fieldId)
+                  setFieldIndex(index >= 0 ? index : 0)
+                } else {
+                  setFieldIndex(0)
+                }
                 setFieldError(null)
               }}
               onSubmit={() => void goNext()}
@@ -2839,6 +2861,8 @@ export function PublicFormPage() {
                   uiComponent: field.uiComponent,
                   fieldType: field.fieldType,
                   required: field.required,
+                  options: field.options ?? [],
+                  placeholder: field.placeholder ?? null,
                 }))}
               prefills={(() => {
                 const name = resolveTemplateTokens(publicSchedulingMeta.prefillName, templateCtx).trim()

@@ -14,6 +14,10 @@ import {
 } from './ImportBrandIcons'
 import { ImportProviderFlow } from './ImportProviderFlow'
 import type { ImportProviderId } from './ImportThirdPartyModal'
+import { ComingSoonGate } from './ComingSoonGate'
+
+/** false = accès bloqué (UI Bientôt). Le code de la page est conservé. */
+const THIRD_PARTY_IMPORTS_ENABLED = false
 
 type AiTab = 'describe' | 'questions' | 'form' | 'pdf'
 type FormSource = 'googleforms' | 'typeform' | 'jotform' | 'surveymonkey' | 'tally' | 'paperform' | 'url'
@@ -175,6 +179,16 @@ export function AiImportBuilderPage() {
     { id: 'form', label: 'Importer un formulaire' },
     { id: 'pdf', label: 'Depuis un PDF' },
   ]
+
+  if (!THIRD_PARTY_IMPORTS_ENABLED) {
+    return (
+      <ComingSoonGate
+        title="Import depuis d’autres sources"
+        description="Les imports SurveyMonkey, Google Forms, Typeform, etc. seront disponibles bientôt. Le code existant est conservé."
+        onBack={() => navigate('/dashboard')}
+      />
+    )
+  }
 
   return (
     <div className="relative min-h-screen overflow-hidden bg-[#0b1220] text-white">

@@ -27,6 +27,7 @@ export type WorkspaceMember = {
   fullName: string | null
   role: WorkspaceRole
   joinedAt: string
+  calendarConnected: boolean
 }
 
 export type CreateWorkspacePayload = {

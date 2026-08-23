@@ -13,6 +13,7 @@ type InProgressViewProps = {
   /** Incrémente pour forcer un re-fetch depuis le header parent. */
   refreshToken?: number
   onLoadingChange?: (loading: boolean) => void
+  onCountChange?: (count: number) => void
 }
 
 function formatActivity(iso: string): string {
@@ -36,6 +37,7 @@ export function InProgressView({
   fields,
   refreshToken = 0,
   onLoadingChange,
+  onCountChange,
 }: InProgressViewProps) {
   const [sessions, setSessions] = useState<InProgressSession[]>([])
   const [loading, setLoading] = useState(true)
@@ -53,8 +55,10 @@ export function InProgressView({
       try {
         const data = await listInProgressSessions(workspaceId, formId)
         setSessions(data)
+        onCountChange?.(data.length)
       } catch (err) {
         setSessions([])
+        onCountChange?.(0)
         setError(toUserFacingErrorMessage(err))
       } finally {
         if (!silent) {
@@ -63,7 +67,7 @@ export function InProgressView({
         }
       }
     },
-    [formId, onLoadingChange, workspaceId],
+    [formId, onCountChange, onLoadingChange, workspaceId],
   )
 
   useEffect(() => {
@@ -172,6 +176,11 @@ export function InProgressView({
                   Dernière activité : {formatActivity(session.updatedAt)}
                   {session.lastFieldLabel ? ` · « ${session.lastFieldLabel} »` : ''}
                 </p>
+                {session.respondentEmail?.trim() ? (
+                  <p className="mt-1 truncate text-sm text-slate-500">
+                    {session.respondentEmail.trim()}
+                  </p>
+                ) : null}
                 <div className="mt-3 h-2 overflow-hidden rounded-full bg-slate-100">
                   <div
                     className="h-full rounded-full bg-amber-500 transition-all"

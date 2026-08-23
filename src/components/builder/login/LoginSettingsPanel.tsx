@@ -2,9 +2,12 @@ import { useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { ChevronDown, HelpCircle, Info, Lock, Mail } from 'lucide-react'
 import {
+  DEFAULT_EMAIL_LOGIN_BUTTON_TEXT,
+  DEFAULT_EMAIL_LOGIN_TITLE,
   DEFAULT_LOGIN_CONFIG,
   DEFAULT_PASSWORD_LOGIN_BUTTON_TEXT,
   DEFAULT_PASSWORD_LOGIN_TITLE,
+  isGenericLoginTitle,
   loginMethodEnabled,
   type LoginConfig,
   type LoginMethod,
@@ -134,21 +137,26 @@ export function LoginSettingsPanel({
 
   function setVerificationType(type: LoginVerificationType) {
     if (type === config.verificationType) return
+    const titleIsGeneric = isGenericLoginTitle(config.title)
+    const buttonIsGeneric =
+      !config.buttonText.trim() ||
+      config.buttonText === DEFAULT_EMAIL_LOGIN_BUTTON_TEXT ||
+      config.buttonText === DEFAULT_PASSWORD_LOGIN_BUTTON_TEXT ||
+      config.buttonText === DEFAULT_LOGIN_CONFIG.buttonText
+
     if (type === 'password') {
-      const genericTitle =
-        !config.title.trim() ||
-        config.title === 'Login to continue' ||
-        config.title === 'Login'
       onChange({
         verificationType: 'password',
-        buttonText: DEFAULT_PASSWORD_LOGIN_BUTTON_TEXT,
-        ...(genericTitle ? { title: DEFAULT_PASSWORD_LOGIN_TITLE } : {}),
+        ...(buttonIsGeneric ? { buttonText: DEFAULT_PASSWORD_LOGIN_BUTTON_TEXT } : {}),
+        ...(titleIsGeneric ? { title: DEFAULT_PASSWORD_LOGIN_TITLE } : {}),
       })
       return
     }
+
     onChange({
       verificationType: 'email',
-      buttonText: config.buttonText.trim() || DEFAULT_LOGIN_CONFIG.buttonText,
+      ...(buttonIsGeneric ? { buttonText: DEFAULT_EMAIL_LOGIN_BUTTON_TEXT } : {}),
+      ...(titleIsGeneric ? { title: DEFAULT_EMAIL_LOGIN_TITLE } : {}),
     })
   }
 

@@ -32,62 +32,60 @@ export function SubmissionsTable({ formId, fields, submissions }: SubmissionsTab
   }
 
   return (
-    <div className="min-h-0 flex-1 overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
-      <div className="overflow-auto">
-        <table className="min-w-full border-collapse text-left text-sm">
-          <thead className="sticky top-0 bg-slate-50">
-            <tr className="border-b border-slate-200">
+    <div className="min-h-0 flex-1 overflow-auto rounded-xl border border-slate-200 bg-white shadow-sm">
+      <table className="min-w-full border-collapse text-left text-sm">
+        <thead className="sticky top-0 z-10 bg-slate-50">
+          <tr className="border-b border-slate-200">
+            <th className="whitespace-nowrap px-4 py-3 font-semibold text-slate-700">
+              Date de soumission
+            </th>
+            {showRespondentEmail ? (
               <th className="whitespace-nowrap px-4 py-3 font-semibold text-slate-700">
-                Date de soumission
+                E-mail connexion
               </th>
-              {showRespondentEmail ? (
-                <th className="whitespace-nowrap px-4 py-3 font-semibold text-slate-700">
-                  E-mail connexion
-                </th>
-              ) : null}
-              {fields.map((field) => (
-                <th
-                  key={field.id}
-                  className="whitespace-nowrap px-4 py-3 font-semibold text-slate-700"
-                >
-                  {field.label}
-                  {field.removed ? (
-                    <span className="ml-1 font-normal text-slate-400">(retiré)</span>
-                  ) : null}
-                </th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            {submissions.map((row) => (
-              <tr
-                key={row.id}
-                className="border-b border-slate-100 transition hover:bg-slate-50/80"
+            ) : null}
+            {fields.map((field) => (
+              <th
+                key={field.id}
+                className="whitespace-nowrap px-4 py-3 font-semibold text-slate-700"
               >
-                <td className="whitespace-nowrap px-4 py-3 align-top text-slate-600">
-                  {formatSubmittedAt(row.submittedAt)}
-                </td>
-                {showRespondentEmail ? (
-                  <td className="whitespace-nowrap px-4 py-3 align-top text-slate-600">
-                    {row.respondentEmail?.trim() || '—'}
-                  </td>
+                {field.label}
+                {field.removed ? (
+                  <span className="ml-1 font-normal text-slate-400">(retiré)</span>
                 ) : null}
-                {fields.map((field) => {
-                  const value = answerFor(row, field.id)
-                  return (
-                    <td
-                      key={`${row.id}-${field.id}`}
-                      className="max-w-[320px] px-4 py-3 align-top text-slate-800"
-                    >
-                      <AnswerDisplay field={field} value={value} />
-                    </td>
-                  )
-                })}
-              </tr>
+              </th>
             ))}
-          </tbody>
-        </table>
-      </div>
+          </tr>
+        </thead>
+        <tbody>
+          {submissions.map((row) => (
+            <tr
+              key={row.id}
+              className="border-b border-slate-100 transition hover:bg-slate-50/80"
+            >
+              <td className="whitespace-nowrap px-4 py-3 align-top text-slate-600">
+                {formatSubmittedAt(row.submittedAt)}
+              </td>
+              {showRespondentEmail ? (
+                <td className="whitespace-nowrap px-4 py-3 align-top text-slate-600">
+                  {row.respondentEmail?.trim() || '—'}
+                </td>
+              ) : null}
+              {fields.map((field) => {
+                const value = answerFor(row, field.id)
+                return (
+                  <td
+                    key={`${row.id}-${field.id}`}
+                    className="max-w-[320px] px-4 py-3 align-top text-slate-800"
+                  >
+                    <AnswerDisplay field={field} value={value} />
+                  </td>
+                )
+              })}
+            </tr>
+          ))}
+        </tbody>
+      </table>
     </div>
   )
 }

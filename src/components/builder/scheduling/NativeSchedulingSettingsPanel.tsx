@@ -6,6 +6,7 @@ import { NativeAvatarModal, NativeAvatarPreview } from './NativeAvatarModal'
 import { LocationTypeSelect } from './LocationTypeSelect'
 import { MeetingTypeSelect } from './MeetingTypeSelect'
 import { CollectiveHostsSection, RoundRobinHostsSection } from './HostsPanel'
+import { calendarConnectedMembers } from './schedulingMembers'
 import { SettingsReferenceField } from '../logic/SettingsReferenceField'
 import { TemplateReferenceButton } from '../logic/TemplateReferenceButton'
 import { LogicReferencePicker } from '../logic/LogicReferencePicker'
@@ -24,6 +25,7 @@ import {
 import { parseAvailabilitySchedules } from './schedulingAvailability'
 import type { SchedulingSettingsTab } from './SchedulingSettingsModal'
 import { ElementsPanel } from '../elements/ElementsPanel'
+import { GoogleCalendarLogo } from '../../brand/brandLogos'
 import { BOOKING_PAGE_FIELD_SECTIONS, type CatalogElement } from '../elements/elementCatalog'
 
 type NativeSchedulingSettingsPanelProps = {
@@ -123,13 +125,6 @@ function Section({
   )
 }
 
-function GoogleCalendarMark() {
-  return (
-    <span className="flex h-4 w-4 items-center justify-center rounded-[3px] border border-slate-200 bg-white text-[8px] font-bold leading-none text-[#1a73e8]">
-      31
-    </span>
-  )
-}
 
 function SettingCard({
   title,
@@ -235,6 +230,7 @@ export function NativeSchedulingSettingsPanel({
   const { questions, form } = useFormEditor()
   const { user } = useAuth()
   const { members, isMembersLoading, refreshMembers } = useWorkspace()
+  const hostMembers = calendarConnectedMembers(members)
   const bookDescRef = useRef<HTMLTextAreaElement | null>(null)
   const [internalTab, setInternalTab] = useState<'event' | 'booking'>('event')
   const tab = controlledTab ?? internalTab
@@ -562,15 +558,15 @@ export function NativeSchedulingSettingsPanel({
                 <select
                   value={selectedOrganizerId}
                   onChange={(event) => applyOrganizer(event.target.value)}
-                  disabled={isMembersLoading || members.length === 0}
+                  disabled={isMembersLoading || hostMembers.length === 0}
                   className="w-full rounded-lg border border-slate-200 px-3 py-2.5 text-sm outline-none"
                 >
-                  {members.length === 0 ? (
+                  {hostMembers.length === 0 ? (
                     <option value="">
-                      {isMembersLoading ? 'Chargement…' : organizerLabel || 'Organisateur'}
+                      {isMembersLoading ? 'Chargement…' : 'Aucun calendrier connecté'}
                     </option>
                   ) : (
-                    members.map((member) => (
+                    hostMembers.map((member) => (
                       <option key={member.userId} value={String(member.userId)}>
                         {schedulingHostLabel(member.fullName, member.email)}
                       </option>
@@ -579,9 +575,9 @@ export function NativeSchedulingSettingsPanel({
                 </select>
               </label>
               <p className="text-xs text-slate-500">
-                Pour choisir d’autres hôtes, invitez des collaborateurs{' '}
-                <Link to="/dashboard/settings#membres" className="underline hover:text-slate-700">
-                  ici
+                Seuls les membres avec Google Calendar connecté peuvent être hôtes.{' '}
+                <Link to="/dashboard/team" className="underline hover:text-slate-700">
+                  Gérer l’équipe
                 </Link>
                 .
               </p>
@@ -676,15 +672,15 @@ export function NativeSchedulingSettingsPanel({
                 <select
                   value={selectedOrganizerId}
                   onChange={(event) => applyOrganizer(event.target.value)}
-                  disabled={isMembersLoading || members.length === 0}
+                  disabled={isMembersLoading || hostMembers.length === 0}
                   className="w-full rounded-lg border border-slate-200 px-3 py-2.5 text-sm outline-none"
                 >
-                  {members.length === 0 ? (
+                  {hostMembers.length === 0 ? (
                     <option value="">
-                      {isMembersLoading ? 'Chargement…' : organizerLabel || 'Organisateur'}
+                      {isMembersLoading ? 'Chargement…' : 'Aucun calendrier connecté'}
                     </option>
                   ) : (
-                    members.map((member) => (
+                    hostMembers.map((member) => (
                       <option key={member.userId} value={String(member.userId)}>
                         {schedulingHostLabel(member.fullName, member.email)}
                       </option>
@@ -693,9 +689,9 @@ export function NativeSchedulingSettingsPanel({
                 </select>
               </label>
               <p className="text-xs text-slate-500">
-                Pour choisir d’autres hôtes, invitez des collaborateurs{' '}
-                <Link to="/dashboard/settings#membres" className="underline hover:text-slate-700">
-                  ici
+                Seuls les membres avec Google Calendar connecté peuvent être hôtes.{' '}
+                <Link to="/dashboard/team" className="underline hover:text-slate-700">
+                  Gérer l’équipe
                 </Link>
                 .
               </p>
@@ -765,7 +761,7 @@ export function NativeSchedulingSettingsPanel({
                   </button>
                 </div>
                 <div className="mt-2 flex items-center gap-2 text-xs text-slate-500">
-                  {meta.calendarConnected ? <GoogleCalendarMark /> : null}
+                  {meta.calendarConnected ? <GoogleCalendarLogo className="h-4 w-4" /> : null}
                   <span>{calendarEmail ?? 'Aucun calendrier connecté'}</span>
                 </div>
               </div>

@@ -160,6 +160,14 @@ export function latestTextAnswers(
     .slice(0, limit)
 }
 
+/** Nombre de soumissions complètes ayant une réponse non vide pour ce champ. */
+export function countAnsweredSubmissions(
+  field: FormResultsField,
+  submissions: FormSubmissionRow[],
+): number {
+  return submissions.filter((row) => answerFor(row, field.id).trim().length > 0).length
+}
+
 export type FunnelStep = {
   key: string
   label: string

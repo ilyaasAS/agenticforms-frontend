@@ -15,6 +15,7 @@ import {
   buildChoiceBreakdown,
   buildDropOffFunnel,
   buildSubmissionsOverTime,
+  countAnsweredSubmissions,
   formatSubmittedAt,
   isChoiceField,
   isTextLikeField,
@@ -105,9 +106,12 @@ export function SummaryDashboard({
       </section>
 
       <section className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
-        <h3 className="text-sm font-semibold text-slate-900">Taux d&apos;abandon (funnel)</h3>
+        <h3 className="text-sm font-semibold text-slate-900">
+          Taux d&apos;abandon <span className="font-medium text-slate-500">(estimé)</span>
+        </h3>
         <p className="mt-0.5 text-xs text-slate-500">
-          Progression estimée : vues → réponses par question → soumission
+          Estimation basée sur les réponses présentes dans les soumissions complètes — pas un
+          suivi temps réel du parcours visiteur.
         </p>
         <div className="mt-4 h-72 w-full">
           <ResponsiveContainer width="100%" height="100%">
@@ -154,6 +158,7 @@ export function SummaryDashboard({
         <div className="grid gap-4 xl:grid-cols-2">
           {choiceFields.map((field) => {
             const breakdown = buildChoiceBreakdown(field, submissions)
+            const answered = countAnsweredSubmissions(field, submissions)
             return (
               <div
                 key={field.id}
@@ -162,6 +167,12 @@ export function SummaryDashboard({
                 <p className="text-sm font-semibold text-slate-900">{field.label}</p>
                 <p className="mt-0.5 text-xs uppercase tracking-wide text-slate-400">
                   {field.fieldType === 'RATING' ? 'Note' : 'Choix'}
+                </p>
+                <p className="mt-1 text-xs text-slate-500">
+                  {answered} / {submissionCount} ont répondu
+                  {answered > 0 && answered < submissionCount
+                    ? ' · % calculés sur les répondants'
+                    : ''}
                 </p>
                 {breakdown.length === 0 ? (
                   <p className="mt-4 text-sm text-slate-500">Pas encore de réponses.</p>
@@ -190,6 +201,7 @@ export function SummaryDashboard({
           })}
 
           {textFields.map((field) => {
+            const answered = countAnsweredSubmissions(field, submissions)
             const latest = latestTextAnswers(field, submissions, 5)
             return (
               <div
@@ -198,6 +210,10 @@ export function SummaryDashboard({
               >
                 <p className="text-sm font-semibold text-slate-900">{field.label}</p>
                 <p className="mt-0.5 text-xs uppercase tracking-wide text-slate-400">Texte</p>
+                <p className="mt-1 text-xs text-slate-500">
+                  {answered} / {submissionCount} ont répondu
+                  {answered > 5 ? ' · 5 dernières affichées' : ''}
+                </p>
                 {latest.length === 0 ? (
                   <p className="mt-4 text-sm text-slate-500">Pas encore de réponses.</p>
                 ) : (

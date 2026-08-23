@@ -1,17 +1,30 @@
 import { Link, useLocation, useNavigate } from 'react-router-dom'
-import { useAuth } from '../../auth/AuthContext'
+import type { ReactNode } from 'react'
 import { AgenticFormsLogo } from '../home/AgenticFormsLogo'
 import { CreateButton } from './create/CreateButton'
 import { WorkspaceSwitcher } from './workspace/WorkspaceSwitcher'
-import { CalendarIcon, FolderIcon, LogOutIcon, SearchIcon, SettingsIcon, UserIcon } from './DashboardIcons'
+import { useAuth } from '../../auth/AuthContext'
+import { CalendarIcon, FolderIcon, InboxIcon, LogOutIcon, SearchIcon, SettingsIcon, UserIcon, UsersIcon } from './DashboardIcons'
 
-const navItems = [
+const baseNavItems = [
   { label: 'Espace de travail', icon: FolderIcon, to: '/dashboard' },
   { label: 'Analyses & Réponses', icon: SearchIcon, to: '/dashboard/analytics' },
   { label: 'Réservations', icon: CalendarIcon, to: '/dashboard/bookings' },
+  { label: 'Équipe', icon: UsersIcon, to: '/dashboard/team' },
   { label: 'Paramètres', icon: SettingsIcon, to: '/dashboard/settings' },
   { label: 'Mon Compte', icon: UserIcon, to: '/dashboard/account' },
 ] as const
+
+function useNavItems() {
+  const { user } = useAuth()
+  if (user?.role !== 'ROLE_ADMIN') {
+    return [...baseNavItems]
+  }
+  return [
+    ...baseNavItems,
+    { label: 'Messages contact', icon: InboxIcon, to: '/admin/contact' },
+  ]
+}
 
 function isNavActive(pathname: string, to: string) {
   if (to === '/dashboard') {
@@ -29,7 +42,7 @@ function NavLinkItem({
 }: {
   to: string
   label: string
-  icon: typeof FolderIcon
+  icon: (props: { className?: string }) => ReactNode
   active: boolean
   onClick?: () => void
 }) {
@@ -73,6 +86,7 @@ function LogoutButton({ onClick }: { onClick?: () => void }) {
 
 export function DashboardSidebar() {
   const { pathname } = useLocation()
+  const navItems = useNavItems()
 
   return (
     <div className="hidden shrink-0 self-stretch py-6 pl-6 pr-3 lg:flex">
@@ -116,6 +130,7 @@ export function DashboardMobileNav({
   onCloseMenu: () => void
 }) {
   const { pathname } = useLocation()
+  const navItems = useNavItems()
 
   return (
     <header className="w-full bg-black lg:hidden" style={{ backgroundColor: '#000000' }}>

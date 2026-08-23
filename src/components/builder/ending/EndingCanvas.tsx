@@ -46,6 +46,7 @@ import {
   nativeLocationLabel,
   parseSchedulingMeta,
 } from '../scheduling/schedulingMeta'
+import { ConfirmActionModal } from '../../ui/ConfirmActionModal'
 
 export type EndingCanvasProps = {
   page: FormPage
@@ -633,6 +634,7 @@ export function EndingCanvas({
   /** Sélection Fillout : barre visible au clic, jusqu’à un clic ailleurs. */
   const [selectedBlockId, setSelectedBlockId] = useState<string | null>(null)
   const [imagePickerBlockId, setImagePickerBlockId] = useState<string | null>(null)
+  const [resetConfirmOpen, setResetConfirmOpen] = useState(false)
 
   function clearSelection() {
     setSelectedBlockId(null)
@@ -729,10 +731,10 @@ export function EndingCanvas({
   function resetMainBlock(event?: MouseEvent) {
     event?.preventDefault()
     event?.stopPropagation()
-    const ok = window.confirm(
-      'Réinitialiser la page Merci ? Les éléments ajoutés seront retirés et le contenu par défaut restauré.',
-    )
-    if (!ok) return
+    setResetConfirmOpen(true)
+  }
+
+  function applyResetMainBlock() {
     onChangePage({
       title: 'Merci',
       description: 'Créé avec AgenticForms, la façon simple de faire des formulaires puissants.',
@@ -745,6 +747,7 @@ export function EndingCanvas({
     })
     setSelectedBlockId(ENDING_MAIN_BLOCK_ID)
     onCloseSettings?.()
+    setResetConfirmOpen(false)
   }
 
   /** Supprime uniquement le bloc Merci — les autres restent, ordre conservé. */
@@ -1162,6 +1165,15 @@ export function EndingCanvas({
           setImagePickerBlockId(null)
         }}
       />
+
+      {resetConfirmOpen ? (
+        <ConfirmActionModal
+          title="Réinitialiser la page Merci"
+          message="Les éléments ajoutés seront retirés et le contenu par défaut sera restauré."
+          onCancel={() => setResetConfirmOpen(false)}
+          onConfirm={applyResetMainBlock}
+        />
+      ) : null}
     </div>
   )
 }

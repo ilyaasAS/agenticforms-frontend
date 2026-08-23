@@ -19,6 +19,7 @@ import {
   fieldTypeDisplayName,
   SIMILAR_FIELD_CATALOG_IDS,
 } from '../../builder/fields/fieldTypeLabels'
+import { sanitizeFieldCaption } from '../../builder/fields/captionSanitize'
 import { resolveCaptchaVersion } from '../../builder/fields/captchaField'
 import { RecaptchaWidget } from '../../builder/fields/RecaptchaWidget'
 import {
@@ -139,6 +140,8 @@ type FormFieldsEditorProps = {
   inputBorder?: string
   accentColor?: string
   theme?: FormTheme
+  /** Questions de la page courante (ex. Planification) — sinon questions des pages form. */
+  questionsOverride?: FormQuestion[]
   contentBlocks?: EndingBlock[]
   canvasOrder?: FormCanvasItem[]
   selectedContentBlockId?: string | null
@@ -227,9 +230,7 @@ function DropZone({
 }) {
   return (
     <div
-      className={`relative flex items-center justify-center transition-all ${
-        active ? 'my-1 h-10' : 'h-3'
-      }`}
+      className="relative flex h-8 shrink-0 items-center justify-center"
       onDragOver={onDragOver}
       onDrop={onDrop}
     >
@@ -323,6 +324,7 @@ export function FormFieldsEditor({
   inputBorder = '#e2e8f0',
   accentColor = '#2563eb',
   theme,
+  questionsOverride,
   contentBlocks = [],
   canvasOrder,
   selectedContentBlockId = null,
@@ -338,8 +340,23 @@ export function FormFieldsEditor({
   onInsertCatalogAt,
   onChangeFieldCatalog,
 }: FormFieldsEditorProps) {
-  const { questions, form, addField, updateField, deleteField, moveFieldToIndex, isSaving } =
+  const { questions: rawQuestions, form, addField, updateField, deleteField, moveFieldToIndex } =
     useFormEditor()
+  const questions = useMemo((): FormQuestion[] => {
+    const source = questionsOverride ?? rawQuestions
+    return source.map((question) => {
+      const nextCaption = sanitizeFieldCaption(
+        question.texte_question,
+        question.settings?.caption,
+      )
+      const prevCaption = question.settings?.caption?.trim() || undefined
+      if (nextCaption === prevCaption) return question
+      return {
+        ...question,
+        settings: { ...(question.settings ?? {}), caption: nextCaption },
+      }
+    })
+  }, [questionsOverride, rawQuestions])
   const [internalSelectedId, setInternalSelectedId] = useState<number | null>(null)
   const [localError, setLocalError] = useState<string | null>(null)
   const [adding, setAdding] = useState(false)
@@ -446,7 +463,6 @@ export function FormFieldsEditor({
   }
 
   async function handleDelete(fieldId: number) {
-    if (!window.confirm('Supprimer ce champ ?')) return
     setLocalError(null)
     try {
       await deleteField(fieldId)
@@ -1630,7 +1646,7 @@ export function FormFieldsEditor({
 
       {isEmpty ? (
         <div
-          className={`rounded-xl border border-dashed px-6 py-10 text-center text-sm transition ${
+          className={`mb-2 rounded-xl border border-dashed px-6 py-8 text-center text-sm transition ${
             showDropHint ? 'ring-2' : ''
           }`}
           style={{
@@ -1643,16 +1659,6 @@ export function FormFieldsEditor({
         >
           {emptyHint ??
             'Faites glisser les questions depuis la gauche pour créer votre formulaire'}
-          {!readOnly && (
-            <button
-              type="button"
-              disabled={adding || isSaving}
-              onClick={() => void handleAdd('TEXT')}
-              className="mt-4 inline-flex rounded-lg bg-slate-900 px-4 py-2 text-sm font-semibold text-white disabled:opacity-60"
-            >
-              {adding ? 'Ajout…' : '+ Ajouter un champ'}
-            </button>
-          )}
           {showDropHint ? (
             <p className="mt-3 text-xs font-medium" style={{ color: accentColor }}>
               Déposer ici
@@ -1766,14 +1772,14 @@ export function FormFieldsEditor({
         </div>
       )}
 
-      {!readOnly && !isEmpty && (
+      {!readOnly && (
         <button
           type="button"
-          disabled={adding || isSaving}
+          disabled={adding}
           onClick={() => void handleAdd('TEXT')}
-          className="mt-2 rounded-lg border border-dashed border-slate-300 px-3 py-2 text-sm font-medium text-slate-600 hover:bg-white/50 disabled:opacity-60"
+          className="mt-2 inline-flex w-full items-center justify-center rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm font-medium text-slate-600 shadow-none outline-none ring-0 transition hover:border-slate-300 hover:bg-slate-50 disabled:opacity-60"
         >
-          + Ajouter un champ
+          {adding ? 'Ajout…' : '+ Ajouter un champ'}
         </button>
       )}
 

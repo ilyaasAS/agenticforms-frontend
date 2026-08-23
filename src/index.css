@@ -1,10 +1,32 @@
 /* Importation des directives de base, composants et utilitaires de Tailwind CSS */
 @import "tailwindcss";
 
+/*
+  Anti-tremblement navigation :
+  réserve toujours l’espace de la scrollbar pour éviter le saut horizontal
+  quand une page courte (pas de scroll) laisse place à une page longue (scroll).
+*/
+html {
+  scrollbar-gutter: stable;
+  overflow-y: scroll;
+}
+
+html,
+body,
+#root {
+  max-width: 100%;
+  overflow-x: clip;
+}
+
 /* Configuration globale du corps de la page */
 body {
   margin: 0;
   /* Utilisation de !important pour forcer le style et éviter les conflits CSS */
   background-color: #ffffff !important;
   color: #0f172a !important; /* Un bleu très sombre, presque noir, pour une lecture optimale */
+}
+
+/* Conteneurs internes (canvas éditeur, panneaux) : même principe */
+.af-scroll-stable {
+  scrollbar-gutter: stable;
 }

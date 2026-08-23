@@ -15,6 +15,8 @@ export {
   parseSchedulingMeta,
   buildSchedulingMeta,
   isSchedulingSlotField,
+  isBadSchedulingSlotLabel,
+  schedulingSlotDisplayLabel,
   nativeShareUrl,
   schedulingHostLabel,
   type SchedulingMeta,

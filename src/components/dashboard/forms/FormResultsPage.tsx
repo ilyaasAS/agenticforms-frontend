@@ -1,14 +1,13 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { toUserFacingErrorMessage } from '../../../api/client'
-import { listFormSubmissions } from '../../../api/formApi'
+import { listFormSubmissions, listInProgressSessions } from '../../../api/formApi'
 import type { FormResults } from '../../../forms/types'
 import { useFormDocument } from '../../../forms/useFormDocument'
 import { useWorkspace } from '../../../workspace/WorkspaceContext'
 import { FormEditorShell } from './FormEditorShell'
 import { AnalyticsDashboard } from './results/AnalyticsDashboard'
 import { InProgressView } from './results/InProgressView'
-import { LinkDatabaseModal } from './results/LinkDatabaseModal'
 import { ResultsSidebar } from './results/ResultsSidebar'
 import {
   buildCsv,
@@ -35,10 +34,10 @@ export function FormResultsPage() {
   const [results, setResults] = useState<FormResults | null>(null)
   const [resultsLoading, setResultsLoading] = useState(false)
   const [resultsError, setResultsError] = useState<string | null>(null)
-  const [showLinkDb, setShowLinkDb] = useState(false)
   const [showShare, setShowShare] = useState(false)
   const [inProgressRefreshToken, setInProgressRefreshToken] = useState(0)
   const [inProgressRefreshing, setInProgressRefreshing] = useState(false)
+  const [inProgressCount, setInProgressCount] = useState(0)
 
   const loadResults = useCallback(async () => {
     if (activeWorkspaceId == null || formId == null) return
@@ -55,13 +54,24 @@ export function FormResultsPage() {
     }
   }, [activeWorkspaceId, formId])
 
+  const loadInProgressCount = useCallback(async () => {
+    if (activeWorkspaceId == null || formId == null) return
+    try {
+      const data = await listInProgressSessions(activeWorkspaceId, formId)
+      setInProgressCount(data.length)
+    } catch {
+      // Le badge reste à 0 ; l’onglet En cours affichera l’erreur au besoin.
+    }
+  }, [activeWorkspaceId, formId])
+
   const handleRefresh = useCallback(() => {
     if (activeTab === 'in_progress') {
       setInProgressRefreshToken((token) => token + 1)
       return
     }
     void loadResults()
-  }, [activeTab, loadResults])
+    void loadInProgressCount()
+  }, [activeTab, loadInProgressCount, loadResults])
 
   const refreshBusy =
     activeTab === 'in_progress' ? inProgressRefreshing : resultsLoading
@@ -69,7 +79,8 @@ export function FormResultsPage() {
   useEffect(() => {
     if (!isFormReady || activeWorkspaceId == null || formId == null) return
     void loadResults()
-  }, [isFormReady, activeWorkspaceId, formId, loadResults])
+    void loadInProgressCount()
+  }, [isFormReady, activeWorkspaceId, formId, loadResults, loadInProgressCount])
 
   const fields = useMemo(() => {
     if (results?.fields?.length) {
@@ -155,16 +166,16 @@ export function FormResultsPage() {
         </>
       }
     >
-      <div className="flex min-h-[calc(100vh-57px)]">
+      <div className="flex h-full min-h-0 overflow-hidden">
         <ResultsSidebar
           activeTab={activeTab}
           onChangeTab={setActiveTab}
           submissionCount={submissionCount}
-          onLinkDatabase={() => setShowLinkDb(true)}
+          inProgressCount={inProgressCount}
         />
 
-        <main className="flex min-w-0 flex-1 flex-col bg-slate-50 p-4 sm:p-6">
-          <div className="mb-4 flex gap-1 overflow-x-auto md:hidden">
+        <main className="af-scroll-stable flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-slate-50 p-4 sm:p-6">
+          <div className="mb-4 flex shrink-0 gap-1 overflow-x-auto md:hidden">
             {(Object.keys(TAB_TITLES) as ResultsTab[]).map((tab) => (
               <button
                 key={tab}
@@ -181,7 +192,7 @@ export function FormResultsPage() {
             ))}
           </div>
 
-          <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
+          <div className="mb-4 flex shrink-0 flex-wrap items-end justify-between gap-3">
             <div>
               <h2 className="text-lg font-semibold text-slate-900">{TAB_TITLES[activeTab]}</h2>
               <p className="mt-1 text-sm text-slate-500">
@@ -199,10 +210,29 @@ export function FormResultsPage() {
               </button>
               <button
                 type="button"
-                onClick={() => setShowLinkDb(true)}
-                className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 md:hidden"
+                disabled
+                title="Bientôt disponible"
+                aria-label="Lier à une BDD — bientôt disponible"
+                className="inline-flex cursor-not-allowed items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm font-medium text-slate-400 md:hidden"
               >
                 Lier à une BDD
+                <span className="inline-flex items-center gap-1 rounded-full bg-slate-200/80 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-slate-600">
+                  <svg
+                    xmlns="http://www.w3.org/2000/svg"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    className="h-3 w-3"
+                    aria-hidden="true"
+                  >
+                    <rect x="5" y="11" width="14" height="10" rx="2" />
+                    <path d="M8 11V8a4 4 0 0 1 8 0v3" />
+                  </svg>
+                  Bientôt
+                </span>
               </button>
               <button
                 type="button"
@@ -236,7 +266,7 @@ export function FormResultsPage() {
           </div>
 
           {resultsError && (
-            <div className="mb-4 flex flex-col gap-2 rounded-xl border border-red-200 bg-red-50 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
+            <div className="mb-4 flex shrink-0 flex-col gap-2 rounded-xl border border-red-200 bg-red-50 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
               <p className="text-sm text-red-700">{resultsError}</p>
               <button
                 type="button"
@@ -249,7 +279,7 @@ export function FormResultsPage() {
           )}
 
           {resultsLoading && !results ? (
-            <div className="flex flex-1 items-center justify-center rounded-xl border border-slate-200 bg-white">
+            <div className="flex min-h-0 flex-1 items-center justify-center rounded-xl border border-slate-200 bg-white">
               <p className="text-sm text-slate-500">Chargement des réponses…</p>
             </div>
           ) : activeTab === 'submissions' ? (
@@ -258,43 +288,45 @@ export function FormResultsPage() {
               fields={fields}
               submissions={submissions}
             />
-          ) : activeTab === 'in_progress' ? (
-            activeWorkspaceId == null ? (
-              <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
-                Aucun espace de travail actif.
-              </div>
-            ) : (
-              <InProgressView
-                formId={form.id_form}
-                workspaceId={activeWorkspaceId}
-                fields={fields}
-                refreshToken={inProgressRefreshToken}
-                onLoadingChange={setInProgressRefreshing}
-              />
-            )
-          ) : activeTab === 'summary' ? (
-            <SummaryDashboard
-              fields={fields}
-              submissions={submissions}
-              viewCount={viewCount}
-              submissionCount={submissionCount}
-              completionRate={completionRate}
-            />
           ) : (
-            <AnalyticsDashboard
-              fields={fields}
-              submissions={submissions}
-              viewCount={viewCount}
-              submissionCount={submissionCount}
-              completionRate={completionRate}
-            />
+            <div className="min-h-0 flex-1 overflow-auto">
+              {activeTab === 'in_progress' ? (
+                activeWorkspaceId == null ? (
+                  <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
+                    Aucun espace de travail actif.
+                  </div>
+                ) : (
+                  <InProgressView
+                    formId={form.id_form}
+                    workspaceId={activeWorkspaceId}
+                    fields={fields}
+                    refreshToken={inProgressRefreshToken}
+                    onLoadingChange={setInProgressRefreshing}
+                    onCountChange={setInProgressCount}
+                  />
+                )
+              ) : activeTab === 'summary' ? (
+                <SummaryDashboard
+                  fields={fields}
+                  submissions={submissions}
+                  viewCount={viewCount}
+                  submissionCount={submissionCount}
+                  completionRate={completionRate}
+                />
+              ) : (
+                <AnalyticsDashboard
+                  fields={fields}
+                  submissions={submissions}
+                  viewCount={viewCount}
+                  submissionCount={submissionCount}
+                  completionRate={completionRate}
+                />
+              )}
+            </div>
           )}
         </main>
       </div>
 
-      {showLinkDb && (
-        <LinkDatabaseModal formId={form.id_form} onClose={() => setShowLinkDb(false)} />
-      )}
       {showShare && (
         <ShareResultsModal
           formId={form.id_form}

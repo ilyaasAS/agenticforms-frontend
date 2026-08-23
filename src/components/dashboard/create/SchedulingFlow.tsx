@@ -35,6 +35,8 @@ export function SchedulingFlow({ onClose }: SchedulingFlowProps) {
               organizer: result.organizer,
               organizerId: result.organizerId,
               hosts: result.hosts,
+              additionalHostId: result.additionalHostId,
+              roundRobinHosts: result.roundRobinHosts,
               linked: true,
             }),
             questions: [],

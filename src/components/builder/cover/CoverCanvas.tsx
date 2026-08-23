@@ -21,7 +21,7 @@ type CoverCanvasProps = {
   onDescriptionBlur?: () => void
 }
 
-/** Panneau média edge-to-edge (split) — aucun arrondi / marge. */
+/** Panneau média edge-to-edge (split) — remplit le parent (comme l’aperçu public). */
 function MediaPanel({
   url,
   position,
@@ -33,7 +33,7 @@ function MediaPanel({
 }) {
   if (url) {
     return (
-      <div className={`relative h-full min-h-0 overflow-hidden ${className}`}>
+      <div className={`relative overflow-hidden ${className}`}>
         <SafeCoverImage
           src={url}
           alt=""
@@ -46,7 +46,7 @@ function MediaPanel({
   }
   return (
     <div
-      className={`relative flex h-full min-h-0 items-center justify-center bg-gradient-to-br from-slate-700 via-slate-800 to-slate-900 ${className}`}
+      className={`relative flex items-center justify-center bg-gradient-to-br from-slate-700 via-slate-800 to-slate-900 ${className}`}
       aria-hidden
     >
       <p className="px-4 text-center text-xs text-white/50">Ajoutez une image dans Paramètres</p>
@@ -207,15 +207,16 @@ export function CoverCanvas(props: CoverCanvasProps) {
   const coverImage = page.coverLayoutMedia ?? null
   const coverPosition = page.coverImagePosition ?? null
 
+  // Comme l’aperçu public : hauteur = cadre éditeur (h-full), média en absolute fill
   if (layout === 'split-left') {
     return (
-      <div className="flex h-full w-full min-h-0">
+      <div className="flex h-full min-h-0 w-full">
         <MediaPanel
           url={coverImage}
           position={coverPosition}
-          className="h-full w-1/2 shrink-0 self-stretch"
+          className="h-full w-1/2 shrink-0"
         />
-        <div className="flex h-full w-1/2 shrink-0 items-center justify-center self-stretch px-8 py-10">
+        <div className="flex h-full w-1/2 shrink-0 items-center justify-center px-8 py-10">
           <CoverContent {...props} align="left" />
         </div>
       </div>
@@ -224,14 +225,14 @@ export function CoverCanvas(props: CoverCanvasProps) {
 
   if (layout === 'split-right') {
     return (
-      <div className="flex h-full w-full min-h-0">
-        <div className="flex h-full w-1/2 shrink-0 items-center justify-center self-stretch px-8 py-10">
+      <div className="flex h-full min-h-0 w-full">
+        <div className="flex h-full w-1/2 shrink-0 items-center justify-center px-8 py-10">
           <CoverContent {...props} align="left" />
         </div>
         <MediaPanel
           url={coverImage}
           position={coverPosition}
-          className="h-full w-1/2 shrink-0 self-stretch"
+          className="h-full w-1/2 shrink-0"
         />
       </div>
     )
@@ -240,7 +241,7 @@ export function CoverCanvas(props: CoverCanvasProps) {
   // Full background — image edge-to-edge sous le texte
   if (layout === 'card') {
     return (
-      <div className="relative h-full w-full min-h-0">
+      <div className="relative h-full min-h-0 w-full">
         {coverImage ? (
           <SafeCoverImage
             src={coverImage}

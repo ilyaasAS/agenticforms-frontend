@@ -45,21 +45,66 @@ function SearchIcon({ className = 'h-4 w-4' }: { className?: string }) {
   )
 }
 
+function LockIcon({ className = 'h-3 w-3' }: { className?: string }) {
+  return (
+    <svg
+      xmlns="http://www.w3.org/2000/svg"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className={className}
+      aria-hidden="true"
+    >
+      <rect x="5" y="11" width="14" height="10" rx="2" />
+      <path d="M8 11V8a4 4 0 0 1 8 0v3" />
+    </svg>
+  )
+}
+
+function ComingSoonBadge({ className = '' }: { className?: string }) {
+  return (
+    <span
+      className={`inline-flex items-center gap-1 rounded-full bg-slate-200/90 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-slate-600 ${className}`}
+    >
+      <LockIcon />
+      Bientôt
+    </span>
+  )
+}
+
 function IntegrationCard({
   name,
   icon,
   badge,
+  available = false,
 }: {
   name: string
   icon: string
   badge?: 'Enterprise' | 'Paid'
+  available?: boolean
 }) {
+  const comingSoon = !available
+
   return (
     <button
       type="button"
-      className="relative flex flex-col items-center justify-center gap-3 rounded-xl border border-slate-200 bg-white px-3 py-6 text-center transition hover:border-slate-300 hover:bg-slate-50"
+      disabled={comingSoon}
+      title={comingSoon ? 'Bientôt disponible' : undefined}
+      aria-label={comingSoon ? `${name} — bientôt disponible` : name}
+      className={`relative flex flex-col items-center justify-center gap-3 rounded-xl border border-slate-200 bg-white px-3 py-6 text-center transition ${
+        comingSoon
+          ? 'cursor-not-allowed opacity-80'
+          : 'hover:border-slate-300 hover:bg-slate-50'
+      }`}
     >
-      {badge ? (
+      {comingSoon ? (
+        <span className="absolute left-2 top-2">
+          <ComingSoonBadge />
+        </span>
+      ) : badge ? (
         <span className="absolute left-2 top-2 rounded-md bg-slate-100 px-1.5 py-0.5 text-[10px] font-medium text-slate-500">
           {badge}
         </span>
@@ -92,7 +137,13 @@ function IntegrationSectionBlock({
       {subtitle ? <p className="mb-4 text-sm text-slate-500">{subtitle}</p> : <div className="mb-4" />}
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6">
         {apps.map((app) => (
-          <IntegrationCard key={app.id} name={app.name} icon={app.icon} badge={app.badge} />
+          <IntegrationCard
+            key={app.id}
+            name={app.name}
+            icon={app.icon}
+            badge={app.badge}
+            available={app.available === true}
+          />
         ))}
       </div>
     </section>
@@ -128,9 +179,22 @@ export function FormIntegratePage() {
     'Tous les flux de travail',
   )
 
-  function openBlankWorkflow() {
-    navigate(`/dashboard/forms/${formId}/workflows/new`)
-  }
+  const filteredApps = useMemo(() => {
+    const q = search.trim().toLowerCase()
+    return integrationApps.filter((app) => {
+      const matchesSearch = !q || app.name.toLowerCase().includes(q)
+      const matchesCategory = category === 'all' || app.categories.includes(category)
+      return matchesSearch && matchesCategory
+    })
+  }, [search, category])
+
+  const filteredWorkflows = useMemo(() => {
+    if (workflowFilter === 'Tous les flux de travail') return workflowTemplates
+    return workflowTemplates.filter((group) => group.category === workflowFilter)
+  }, [workflowFilter])
+
+  const bySection = (section: IntegrationSection) =>
+    filteredApps.filter((app) => app.section === section)
 
   if (isInvalidId) {
     return (
@@ -163,26 +227,9 @@ export function FormIntegratePage() {
     )
   }
 
-  const filteredApps = useMemo(() => {
-    const q = search.trim().toLowerCase()
-    return integrationApps.filter((app) => {
-      const matchesSearch = !q || app.name.toLowerCase().includes(q)
-      const matchesCategory = category === 'all' || app.categories.includes(category)
-      return matchesSearch && matchesCategory
-    })
-  }, [search, category])
-
-  const bySection = (section: IntegrationSection) =>
-    filteredApps.filter((app) => app.section === section)
-
-  const filteredWorkflows = useMemo(() => {
-    if (workflowFilter === 'Tous les flux de travail') return workflowTemplates
-    return workflowTemplates.filter((group) => group.category === workflowFilter)
-  }, [workflowFilter])
-
   return (
     <FormEditorShell activeTab="integrate">
-      <div className="min-h-[calc(100vh-57px)] bg-slate-900">
+      <div className="af-scroll-stable h-full min-h-0 overflow-y-auto bg-slate-900">
         <div className="border-b border-white/10 px-6 py-5">
           <p className="mb-3 text-sm text-white/60">
             Formulaire : <span className="font-medium text-white">{form.title}</span>
@@ -295,9 +342,15 @@ export function FormIntegratePage() {
                     </div>
                     <button
                       type="button"
-                      className="flex w-full items-center justify-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-4 py-3.5 text-sm font-semibold text-slate-800 transition hover:bg-slate-100"
+                      disabled
+                      title="Bientôt disponible"
+                      aria-label="Connectez 6 000+ autres apps avec Zapier — bientôt disponible"
+                      className="relative flex w-full cursor-not-allowed items-center justify-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-4 py-3.5 text-sm font-semibold text-slate-500"
                     >
-                      <IntegrationBrandIcon id="zapier" className="h-5 w-5" />
+                      <span className="absolute left-3 top-1/2 -translate-y-1/2">
+                        <ComingSoonBadge />
+                      </span>
+                      <IntegrationBrandIcon id="zapier" className="h-5 w-5 opacity-70" />
                       Connectez 6 000+ autres apps avec Zapier →
                     </button>
                   </div>
@@ -321,9 +374,12 @@ export function FormIntegratePage() {
                   </select>
                   <button
                     type="button"
-                    onClick={openBlankWorkflow}
-                    className="rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-slate-800 transition hover:bg-slate-50"
+                    disabled
+                    title="Bientôt disponible"
+                    aria-label="Flux de travail vierge — bientôt disponible"
+                    className="inline-flex cursor-not-allowed items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-4 py-2.5 text-sm font-semibold text-slate-400"
                   >
+                    <ComingSoonBadge />
                     + Flux de travail vierge
                   </button>
                 </div>
@@ -337,16 +393,22 @@ export function FormIntegratePage() {
                           {group.badge}
                         </span>
                       ) : null}
+                      <ComingSoonBadge />
                     </div>
                     <div className="grid gap-3 md:grid-cols-2 lg:grid-cols-3">
                       {group.items.map((item) => (
                         <button
                           key={item.title}
                           type="button"
-                          onClick={openBlankWorkflow}
-                          className="rounded-xl border border-slate-200 p-4 text-left transition hover:border-slate-300 hover:bg-slate-50"
+                          disabled
+                          title="Bientôt disponible"
+                          aria-label={`${item.title} — bientôt disponible`}
+                          className="relative cursor-not-allowed rounded-xl border border-slate-200 bg-white p-4 text-left opacity-80"
                         >
-                          <div className="mb-3 flex items-center gap-1.5">
+                          <span className="absolute right-3 top-3">
+                            <ComingSoonBadge />
+                          </span>
+                          <div className="mb-3 flex items-center gap-1.5 pr-16">
                             {item.steps.map((step, index) => (
                               <WorkflowStepIcon key={`${item.title}-${step}-${index}`} type={step} />
                             ))}

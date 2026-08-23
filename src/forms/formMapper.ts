@@ -499,6 +499,8 @@ export function apiDetailToEntity(detail: FormDetail, extras: EntityExtras = {})
     backgroundImage: extras.backgroundImage ?? null,
     published: publishedFromStatus(detail.status),
     status: detail.status,
+    hasUnpublishedChanges: detail.hasUnpublishedChanges ?? detail.status !== 'PUBLISHED',
+    publishedAt: detail.publishedAt ?? null,
     id_agent: extras.id_agent ?? null,
     logicRules: normalizeLogicRules(detail.logicRules),
     calculations: normalizeCalculations(detail.calculations),
@@ -553,6 +555,26 @@ export function applyQuestionsToEntity(
   const seen = new Set<number>()
 
   const pages = entity.pages.map((page) => {
+    // Pages hors « form » (scheduling, payment…) : mettre à jour si présent,
+    // ne jamais retirer un champ juste parce que le sync ne concerne que le formulaire.
+    if (page.type !== 'form') {
+      const nextQuestions = page.questions.map((q) => {
+        const updated = byId.get(q.id_question)
+        if (updated) {
+          seen.add(q.id_question)
+          return updated
+        }
+        return q
+      })
+      const allowedIds = new Set(nextQuestions.map((q) => q.id_question))
+      const canvasOrder = page.canvasOrder
+        ? page.canvasOrder.filter(
+            (item) => item.kind !== 'field' || allowedIds.has(item.id),
+          )
+        : page.canvasOrder
+      return { ...page, questions: nextQuestions, canvasOrder }
+    }
+
     const nextQuestions = page.questions
       .map((q) => {
         const updated = byId.get(q.id_question)

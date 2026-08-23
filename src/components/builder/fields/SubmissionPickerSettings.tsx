@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { CircleHelp, ExternalLink } from 'lucide-react'
+import { CircleHelp, ExternalLink, Lock } from 'lucide-react'
 import { listFormFields, listForms } from '../../../api/formApi'
 import type { FieldSettings, FormField, FormSummary } from '../../../forms/types'
 import { SettingsReferenceField } from '../logic/SettingsReferenceField'
@@ -20,6 +20,18 @@ import {
   resolvePrimaryFieldId,
   resolveSearchPlaceholder,
 } from './submissionPickerField'
+
+function ComingSoonBadge({ className = '' }: { className?: string }) {
+  return (
+    <span
+      className={`inline-flex items-center gap-1 rounded-full bg-slate-200/90 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-slate-600 ${className}`}
+      title="Bientôt disponible"
+    >
+      <Lock size={10} strokeWidth={2.5} aria-hidden />
+      Bientôt
+    </span>
+  )
+}
 
 function ToggleSwitch({
   checked,
@@ -455,10 +467,11 @@ export function SubmissionPickerCreateSettings({
 }) {
   return (
     <div className="flex items-center justify-between gap-3">
-      <div className="flex min-w-0 items-center gap-1.5">
+      <div className="flex min-w-0 flex-wrap items-center gap-1.5">
         <p className="text-sm font-medium text-slate-800">
           Peut-on créer de nouvelles entrées ?
         </p>
+        <ComingSoonBadge />
         <span
           className="inline-flex text-slate-400"
           title="La création d’entrées depuis le sélecteur sera disponible plus tard."
@@ -520,13 +533,17 @@ export function SubmissionPickerAdvancedSettings({
   return (
     <div className="space-y-4">
       <div>
-        <p className="mb-1 text-sm font-medium text-slate-800">Filtrer les soumissions :</p>
+        <div className="mb-1 flex items-center gap-1.5">
+          <p className="text-sm font-medium text-slate-800">Filtrer les soumissions :</p>
+          <ComingSoonBadge />
+        </div>
         <button
           type="button"
           disabled
           title="Bientôt disponible"
           className="inline-flex w-full cursor-not-allowed items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm font-medium text-slate-500 opacity-70"
         >
+          <Lock size={14} strokeWidth={2} aria-hidden />
           + Ajouter des filtres
         </button>
       </div>

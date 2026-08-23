@@ -1,4 +1,5 @@
 import { Trash2, X } from 'lucide-react'
+import { CalendlyMark } from '../../brand/brandLogos'
 import { SettingsReferenceField } from '../logic/SettingsReferenceField'
 import { type SchedulingMeta } from './schedulingMeta'
 import type { CalendlyEventType } from '../../../api/calendlyApi'
@@ -13,17 +14,6 @@ type SchedulingSettingsPanelProps = {
   onSelectEvent: (url: string, eventName: string, durationMinutes?: number | null) => void
   onDisconnect: () => void
   onClose: () => void
-}
-
-function CalendlyGlyph() {
-  return (
-    <span className="flex h-7 w-7 items-center justify-center rounded-md bg-[#ede9fe] text-[#7c3aed]">
-      <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" aria-hidden>
-        <rect x="4" y="5" width="16" height="15" rx="2" stroke="currentColor" strokeWidth="1.8" />
-        <path d="M4 9h16M8 3v4M16 3v4" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
-      </svg>
-    </span>
-  )
 }
 
 export function SchedulingSettingsPanel({
@@ -46,7 +36,7 @@ export function SchedulingSettingsPanel({
     >
       <header className="flex items-start justify-between gap-2 border-b border-slate-100 px-4 py-3">
         <div className="flex items-center gap-2">
-          <CalendlyGlyph />
+          <CalendlyMark className="h-7 w-7" />
           <p className="text-sm font-semibold text-slate-900">Calendly</p>
         </div>
         <button

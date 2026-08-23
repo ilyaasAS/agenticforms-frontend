@@ -6,10 +6,9 @@ import type { PaymentConfig, PaymentType } from './paymentTypes'
 type PaymentSetupFlowProps = {
   onClose: () => void
   onComplete: (config: PaymentConfig) => void
-  onLegacy?: () => void
 }
 
-export function PaymentSetupFlow({ onClose, onComplete, onLegacy }: PaymentSetupFlowProps) {
+export function PaymentSetupFlow({ onClose, onComplete }: PaymentSetupFlowProps) {
   const [step, setStep] = useState<'type' | 'product'>('type')
   const [paymentType, setPaymentType] = useState<PaymentType | null>(null)
 
@@ -34,7 +33,6 @@ export function PaymentSetupFlow({ onClose, onComplete, onLegacy }: PaymentSetup
         setPaymentType(type)
         setStep('product')
       }}
-      onLegacy={onLegacy}
     />
   )
 }

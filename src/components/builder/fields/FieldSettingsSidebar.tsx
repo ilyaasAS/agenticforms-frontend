@@ -8,7 +8,6 @@ import { ArrowDownUp, AlignLeft, BarChart2, Calculator, Calendar, CalendarClock,
 import type {
   AddressSubfield,
   FieldSettings,
-  FieldType,
   UpdateFormFieldPayload,
 } from '../../../forms/types'
 import {
@@ -17,7 +16,8 @@ import {
   type VisibilityGroup,
 } from '../../../forms/visibilityLogic'
 import type { FormQuestion } from '../../dashboard/forms/formData'
-import { fieldTypeDisplayName, QUICK_CHANGE_TYPES } from './fieldTypeLabels'
+import { fieldTypeDisplayName, SIMILAR_FIELD_CATALOG_IDS } from './fieldTypeLabels'
+import { ELEMENT_CATALOG } from '../elements/elementCatalog'
 import {
   ADDRESS_COUNTRIES,
   ADDRESS_SUBFIELD_OPTIONS,
@@ -149,8 +149,10 @@ type FieldSettingsSidebarProps = {
   onClose: () => void
   onUpdate: (fieldId: number, payload: UpdateFormFieldPayload) => Promise<void>
   onDuplicate: (question: FormQuestion) => Promise<void>
+  onCopy?: (question: FormQuestion) => void
+  onMove?: (question: FormQuestion) => void
   onDelete: (fieldId: number) => Promise<void>
-  onChangeType: (fieldId: number, fieldType: FieldType) => Promise<void>
+  onChangeType: (fieldId: number, catalogId: string) => Promise<void>
   isSaving?: boolean
   workspaceId?: number | null
   currentFormId?: number | null
@@ -172,6 +174,39 @@ type AccordionId =
   | 'buttons'
   | 'createEntries'
   | 'appearance'
+
+function ComingSoonBadge({ className = '' }: { className?: string }) {
+  return (
+    <span
+      className={`inline-flex items-center gap-1 rounded-full bg-slate-200/90 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-slate-600 ${className}`}
+      title="Bientôt disponible"
+    >
+      <Lock size={10} strokeWidth={2.5} aria-hidden />
+      Bientôt
+    </span>
+  )
+}
+
+/** Validation « Condition » pas encore branchée — code gardé, accès bloqué. */
+function ComingSoonConditionBlock() {
+  return (
+    <div>
+      <div className="mb-1.5 flex items-center gap-1.5">
+        <p className="text-sm font-medium text-slate-800">Règle de validation</p>
+        <ComingSoonBadge />
+      </div>
+      <button
+        type="button"
+        disabled
+        title="Bientôt disponible"
+        className="inline-flex w-full cursor-not-allowed items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm font-medium text-slate-500 opacity-70"
+      >
+        <Lock size={14} strokeWidth={2} aria-hidden />
+        Modifier la logique conditionnelle
+      </button>
+    </div>
+  )
+}
 
 function ToggleSwitch({
   checked,
@@ -368,12 +403,15 @@ export function FieldSettingsSidebar({
   onClose,
   onUpdate,
   onDuplicate,
+  onCopy,
+  onMove,
   onDelete,
   onChangeType,
-  isSaving,
+  isSaving: _isSaving,
   workspaceId = null,
   currentFormId = null,
 }: FieldSettingsSidebarProps) {
+  void _isSaving
   const { questions, form } = useFormEditor()
   const dynamicOptionsAnchorRef = useRef<HTMLButtonElement | null>(null)
   const [dynamicOptionsPickerOpen, setDynamicOptionsPickerOpen] = useState(false)
@@ -565,6 +603,21 @@ export function FieldSettingsSidebar({
     void patchSettings({ requiredSubfields: [...current] })
   }
 
+  const similarTypeOptions = useMemo(() => {
+    const ids = SIMILAR_FIELD_CATALOG_IDS[fieldType] ?? []
+    return ids
+      .map((id) => ELEMENT_CATALOG.find((item) => item.id === id))
+      .filter((item): item is NonNullable<typeof item> => item != null)
+      .filter((element) => !element.stub)
+      .filter(
+        (element) =>
+          !(
+            element.fieldType === fieldType &&
+            (question.uiComponent ?? '') === element.id
+          ),
+      )
+  }, [fieldType, question.uiComponent])
+
   const headerTitle = isSectionCollapse
     ? 'Effondrement de la section'
     : isSubmissionPicker
@@ -748,7 +801,6 @@ export function FieldSettingsSidebar({
             </span>
             <div className="min-w-0">
               <p className="truncate text-sm font-semibold text-slate-900">{headerTitle}</p>
-              <p className="truncate text-[11px] text-slate-400">{question.texte_question}</p>
             </div>
           </div>
         </div>
@@ -778,35 +830,25 @@ export function FieldSettingsSidebar({
                   void onDuplicate(question)
                 }}
               />
-              {!isAddress &&
-              !isCaptcha &&
-              !isLocation &&
-              !isVoice &&
-              !isMultipleChoice &&
-              !isDropdown &&
-              !isMultiselect &&
-              !isSwitch &&
-              !isCheckbox &&
-              !isCheckboxes &&
-              !isChoiceMatrix &&
-              !isDate &&
-              !isDateTime &&
-              !isTime &&
-              !isDateRange &&
-              !isPictureChoice &&
-              !isEmail &&
-              !isUrl &&
-              !isColor &&
-              !isPassword &&
-              !isFile &&
-              !isSignature &&
-              !isRanking &&
-              !isRating &&
-              !isSlider &&
-              !isOpinion &&
-              !isSubmissionPicker &&
-              !isSubform &&
-              !isTable ? (
+              {onCopy ? (
+                <MenuBtn
+                  label="Copie l'élément"
+                  onClick={() => {
+                    setMenuOpen(false)
+                    onCopy(question)
+                  }}
+                />
+              ) : null}
+              {onMove ? (
+                <MenuBtn
+                  label="Se déplacer"
+                  onClick={() => {
+                    setMenuOpen(false)
+                    onMove(question)
+                  }}
+                />
+              ) : null}
+              {similarTypeOptions.length > 0 ? (
                 <MenuBtn
                   label="Changer le type"
                   onClick={() => {
@@ -826,14 +868,14 @@ export function FieldSettingsSidebar({
             </div>
           ) : null}
           {typeOpen ? (
-            <div className="absolute right-0 top-8 z-20 w-52 overflow-hidden rounded-xl border border-slate-200 bg-white py-1 shadow-xl">
-              {QUICK_CHANGE_TYPES.map((item) => (
+            <div className="absolute right-0 top-8 z-20 max-h-72 w-52 overflow-y-auto rounded-xl border border-slate-200 bg-white py-1 shadow-xl">
+              {similarTypeOptions.map((element) => (
                 <MenuBtn
-                  key={item.value}
-                  label={item.label}
+                  key={element.id}
+                  label={element.label}
                   onClick={() => {
                     setTypeOpen(false)
-                    void onChangeType(question.id_question, item.value)
+                    void onChangeType(question.id_question, element.id)
                   }}
                 />
               ))}
@@ -1068,11 +1110,7 @@ export function FieldSettingsSidebar({
               title="Saisie automatique"
               open={open.autocomplete}
               onToggle={() => toggle('autocomplete')}
-              badge={
-                <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-semibold text-emerald-700">
-                  Kit de conversion
-                </span>
-              }
+              badge={<ComingSoonBadge />}
             >
               <p className="text-xs text-slate-500">
                 Autocomplétion d&apos;adresse bientôt disponible.
@@ -1081,9 +1119,11 @@ export function FieldSettingsSidebar({
                 type="button"
                 disabled
                 title="Bientôt disponible"
-                className="inline-flex w-full cursor-not-allowed items-center justify-center rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm font-medium text-slate-500 opacity-70"
+                className="inline-flex w-full cursor-not-allowed items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm font-medium text-slate-500 opacity-70"
               >
-                Configurer (bientôt)
+                <Lock size={14} strokeWidth={2} aria-hidden />
+                Configurer
+                <ComingSoonBadge />
               </button>
             </SettingsAccordion>
           </>
@@ -1160,7 +1200,7 @@ export function FieldSettingsSidebar({
             </SettingsAccordion>
 
             <SettingsAccordion
-              title="Transcription par IA"
+              title="Transcription (navigateur)"
               open={open.autocomplete}
               onToggle={() => toggle('autocomplete')}
             >
@@ -1171,7 +1211,7 @@ export function FieldSettingsSidebar({
                   </p>
                   <span
                     className="inline-flex text-slate-400"
-                    title="Convertit l’audio en texte (bientôt disponible)."
+                    title="Convertit l’audio en texte via la reconnaissance vocale du navigateur (pas un modèle IA serveur)."
                   >
                     <CircleHelp size={14} strokeWidth={2} aria-hidden />
                   </span>
@@ -3133,9 +3173,7 @@ export function FieldSettingsSidebar({
                 />
               ) : null}
               {(settings.validationPattern ?? 'none') === 'condition' ? (
-                <p className="text-xs text-slate-500">
-                  Les conditions avancées seront disponibles avec la logique.
-                </p>
+                <ComingSoonConditionBlock />
               ) : null}
               <FieldInput
                 label="Message d'erreur"
@@ -3324,9 +3362,7 @@ export function FieldSettingsSidebar({
                 />
               ) : null}
               {(settings.validationPattern ?? 'none') === 'condition' ? (
-                <p className="text-xs text-slate-500">
-                  Les conditions avancées seront disponibles avec la logique.
-                </p>
+                <ComingSoonConditionBlock />
               ) : null}
               <FieldInput
                 label="Message d'erreur"
@@ -3565,9 +3601,7 @@ export function FieldSettingsSidebar({
                 </select>
               </label>
               {(settings.validationPattern ?? 'none') === 'condition' ? (
-                <p className="text-xs text-slate-500">
-                  Les conditions avancées seront disponibles avec la logique.
-                </p>
+                <ComingSoonConditionBlock />
               ) : null}
             </SettingsAccordion>
           </>
@@ -3761,9 +3795,7 @@ export function FieldSettingsSidebar({
                 />
               ) : null}
               {(settings.validationPattern ?? 'none') === 'condition' ? (
-                <p className="text-xs text-slate-500">
-                  Les conditions avancées seront disponibles avec la logique.
-                </p>
+                <ComingSoonConditionBlock />
               ) : null}
               <FieldInput
                 label="Message d'erreur"
@@ -4102,9 +4134,7 @@ export function FieldSettingsSidebar({
               ) : null}
 
               {validationPattern === 'condition' ? (
-                <p className="text-xs text-slate-500">
-                  Les conditions avancées seront disponibles avec la logique.
-                </p>
+                <ComingSoonConditionBlock />
               ) : null}
 
               <FieldInput
@@ -4297,9 +4327,7 @@ export function FieldSettingsSidebar({
               ) : null}
 
               {validationPattern === 'condition' ? (
-                <p className="text-xs text-slate-500">
-                  Les conditions avancées seront disponibles avec la logique.
-                </p>
+                <ComingSoonConditionBlock />
               ) : null}
 
               <FieldInput
@@ -4610,23 +4638,7 @@ export function FieldSettingsSidebar({
               ) : null}
 
               {validationPattern === 'condition' ? (
-                <div>
-                  <div className="mb-1.5 flex items-center gap-1.5">
-                    <p className="text-sm font-medium text-slate-800">Règle de validation</p>
-                    <span className="inline-flex text-slate-400" title="Bientôt disponible">
-                      <CircleHelp size={14} strokeWidth={2} aria-hidden />
-                    </span>
-                  </div>
-                  <button
-                    type="button"
-                    disabled
-                    title="Bientôt disponible"
-                    className="inline-flex w-full cursor-not-allowed items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm font-medium text-[#2563eb] opacity-70"
-                  >
-                    <GitFork size={16} strokeWidth={2} aria-hidden />
-                    Modifier la logique conditionnelle
-                  </button>
-                </div>
+                <ComingSoonConditionBlock />
               ) : null}
 
               <FieldInput
@@ -4639,18 +4651,13 @@ export function FieldSettingsSidebar({
             </SettingsAccordion>
 
             <SettingsAccordion
-              title="Vérification"
+              title="Vérification SMS"
               open={open.verification}
               onToggle={() => toggle('verification')}
-              badge={
-                <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-emerald-700">
-                  Conversion kit
-                </span>
-              }
+              badge={<ComingSoonBadge />}
             >
               <p className="text-xs text-slate-500">
-                Vérification SMS bientôt disponible. Cette section reste statique pour
-                l’instant.
+                Vérification SMS bientôt disponible.
               </p>
               <button
                 type="button"
@@ -4658,6 +4665,7 @@ export function FieldSettingsSidebar({
                 title="Bientôt disponible"
                 className="inline-flex w-full cursor-not-allowed items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm font-medium text-slate-500 opacity-70"
               >
+                <Lock size={14} strokeWidth={2} aria-hidden />
                 Configurer la vérification
               </button>
             </SettingsAccordion>
@@ -4792,6 +4800,7 @@ export function FieldSettingsSidebar({
               title="Créer des entrées"
               open={open.createEntries}
               onToggle={() => toggle('createEntries')}
+              badge={<ComingSoonBadge />}
             >
               <SubmissionPickerCreateSettings
                 settings={settings}
@@ -5627,8 +5636,9 @@ export function FieldSettingsSidebar({
                   type="button"
                   disabled
                   title="Bientôt disponible"
-                  className="shrink-0 cursor-not-allowed rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs font-semibold text-slate-500 opacity-80"
+                  className="inline-flex shrink-0 cursor-not-allowed items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs font-semibold text-slate-500 opacity-80"
                 >
+                  <Lock size={12} strokeWidth={2.5} aria-hidden />
                   Passez à 1 Go
                 </button>
               </div>
@@ -5969,12 +5979,6 @@ export function FieldSettingsSidebar({
           </>
         )}
       </div>
-
-      {isSaving ? (
-        <p className="border-t border-slate-100 px-4 py-2 text-[11px] text-slate-400">
-          Enregistrement…
-        </p>
-      ) : null}
     </aside>
   )
 }

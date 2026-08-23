@@ -1,40 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { ChevronDown, HelpCircle, Lock, MapPin, PhoneIncoming, PhoneOutgoing, SquarePen, X } from 'lucide-react'
+import { GoogleMeetLogo, MicrosoftTeamsLogo, ZoomLogo } from '../../brand/brandLogos'
 import { NATIVE_LOCATION_OPTIONS, type NativeLocationType } from './schedulingMeta'
-
-function ZoomLogo() {
-  return (
-    <svg viewBox="0 0 24 24" className="h-4 w-4 shrink-0" aria-hidden>
-      <rect width="24" height="24" rx="5" fill="#2D8CFF" />
-      <path
-        fill="#fff"
-        d="M6.2 8.8h6.4c.7 0 1.3.6 1.3 1.3v4.8H7.8c-.9 0-1.6-.7-1.6-1.6V8.8zm8.4 1.3 3.6-1.8v7.4l-3.6-1.8v-3.8z"
-      />
-    </svg>
-  )
-}
-
-function TeamsLogo() {
-  return (
-    <svg viewBox="0 0 24 24" className="h-4 w-4 shrink-0" aria-hidden>
-      <rect width="24" height="24" rx="5" fill="#5059C9" />
-      <circle cx="16.2" cy="7.6" r="2.1" fill="#7B83EB" />
-      <path fill="#7B83EB" d="M14.2 11.2c1.8 0 3.3 1.1 3.3 2.8v2.4h-4.6v-5.2h1.3z" />
-      <path fill="#fff" d="M5.4 6.8h7.4v10.4H9V11H5.4z" />
-    </svg>
-  )
-}
-
-function GoogleMeetLogo() {
-  return (
-    <svg viewBox="0 0 24 24" className="h-4 w-4 shrink-0" aria-hidden>
-      <path fill="#00832d" d="M17 12.2V8.4L21 6v12l-4-2.4v-3.4z" />
-      <path fill="#0066da" d="M3 8.2h10.4A1.8 1.8 0 0 1 15.2 10v8.2H4.8A1.8 1.8 0 0 1 3 16.4V8.2z" />
-      <path fill="#e94235" d="M3 8.2 7.2 5h8.4L17 8.4H3z" />
-      <path fill="#ffba00" d="M15.2 10v8.2H8.8L15.2 10z" />
-    </svg>
-  )
-}
 
 export function LocationTypeIcon({ type }: { type: NativeLocationType }) {
   switch (type) {
@@ -45,11 +12,11 @@ export function LocationTypeIcon({ type }: { type: NativeLocationType }) {
     case 'organizer_phone':
       return <PhoneIncoming size={16} className="shrink-0 text-[#2563eb]" aria-hidden />
     case 'zoom':
-      return <ZoomLogo />
+      return <ZoomLogo className="h-4 w-4 shrink-0" />
     case 'teams':
-      return <TeamsLogo />
+      return <MicrosoftTeamsLogo className="h-4 w-4 shrink-0" />
     case 'google_meet':
-      return <GoogleMeetLogo />
+      return <GoogleMeetLogo className="h-4 w-4 shrink-0" />
     case 'custom':
       return <SquarePen size={16} className="shrink-0 text-slate-500" aria-hidden />
     default:

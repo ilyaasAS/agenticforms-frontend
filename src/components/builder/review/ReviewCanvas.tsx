@@ -278,7 +278,11 @@ export function ReviewCanvas({
             <ul className="divide-y" style={{ borderColor: theme.inputBorder }}>
               {rows.map((row) => (
                 <li
-                  key={row.fieldId}
+                  key={
+                    row.kind === 'scheduling'
+                      ? `scheduling-${row.sourcePageId ?? row.label}`
+                      : `field-${row.fieldId ?? row.label}`
+                  }
                   className="flex items-start justify-between gap-4 px-4 py-3"
                   style={{ borderColor: theme.inputBorder }}
                 >

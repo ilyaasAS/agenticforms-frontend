@@ -3,6 +3,7 @@ import type { FormQuestion } from '../../dashboard/forms/formData'
 import { syncOptionValues } from '../fields/multipleChoiceField'
 import { syncOptionImages } from '../fields/pictureChoiceField'
 import type { CatalogElement } from './elementCatalog'
+import { ELEMENT_CATALOG } from './elementCatalog'
 
 const OPTION_LIST_FIELD_TYPES = new Set<FieldType>([
   'SINGLE_CHOICE',
@@ -372,6 +373,10 @@ export function buildCatalogFieldChangePayload(
   element: CatalogElement,
   existing: FormQuestion,
 ): UpdateFormFieldPayload {
+  const catalogDefaultLabels = new Set(
+    ELEMENT_CATALOG.map((item) => item.defaultLabel.trim()).filter(Boolean),
+  )
+  const currentLabel = existing.texte_question?.trim() ?? ''
   const preservedCaption = existing.settings?.caption?.trim()
   const preservedHalfWidth = existing.settings?.halfWidth === true
   const preservedOptions = resolvePreservedOptions(existing, element)
@@ -380,7 +385,24 @@ export function buildCatalogFieldChangePayload(
     ? mergeChoiceSettings(baseSettings, existing, element, preservedOptions)
     : { ...baseSettings }
 
-  if (preservedCaption) settings.caption = preservedCaption
+  // Titre : si c’est encore un libellé catalogue (ex. « Numéro de téléphone »),
+  // le remplacer par le défaut du nouveau type. Sinon garder le texte custom.
+  const shouldReplaceLabel =
+    !currentLabel || catalogDefaultLabels.has(currentLabel)
+  const nextLabel = shouldReplaceLabel ? element.defaultLabel : currentLabel
+
+  // Légende : ne jamais recopier le libellé (sinon double titre sur le canvas).
+  // On conserve uniquement une légende custom (pas un libellé catalogue).
+  if (
+    preservedCaption &&
+    !catalogDefaultLabels.has(preservedCaption) &&
+    preservedCaption !== nextLabel
+  ) {
+    settings.caption = preservedCaption
+  } else {
+    settings.caption = undefined
+  }
+
   if (preservedHalfWidth) settings.halfWidth = true
   if (existing.settings?.hideAlways) settings.hideAlways = true
   if (existing.settings?.hideMode) settings.hideMode = existing.settings.hideMode
@@ -389,9 +411,11 @@ export function buildCatalogFieldChangePayload(
   }
 
   return {
+    label: nextLabel,
     fieldType: element.fieldType,
     uiComponent: element.id,
-    placeholder: buildCatalogPlaceholder(element),
+    // '' force le backend à effacer l’ancien placeholder (null est ignoré).
+    placeholder: buildCatalogPlaceholder(element) ?? '',
     options: preservedOptions,
     settings,
   }

@@ -13,15 +13,3 @@ export const mockUser: UserProfile = {
   email: 'ilyaas@agenticforms.fr',
   role: 'Utilisateur',
 }
-
-export type NotificationSettings = {
-  newResponses: boolean
-  weeklySummary: boolean
-  productUpdates: boolean
-}
-
-export const defaultNotificationSettings: NotificationSettings = {
-  newResponses: true,
-  weeklySummary: true,
-  productUpdates: false,
-}

@@ -1,6 +1,5 @@
 import type { ReactNode } from 'react'
 import {
-  siAirtable,
   siAsana,
   siBrevo,
   siClickup,
@@ -12,7 +11,6 @@ import {
   siGoogledrive,
   siGooglesheets,
   siGoogletagmanager,
-  siHubspot,
   siIntercom,
   siLinear,
   siMailchimp,
@@ -24,6 +22,7 @@ import {
   siZapier,
   siZendesk,
 } from 'simple-icons'
+import { AirtableLogo, HubSpotLogo, MicrosoftTeamsLogo, SlackLogo } from '../../brand/brandLogos'
 
 type SimpleIcon = { path: string; hex: string }
 
@@ -36,14 +35,11 @@ function SimpleBrand({ icon, className = 'h-8 w-8' }: { icon: SimpleIcon; classN
 }
 
 function SlackIcon({ className = 'h-8 w-8' }: { className?: string }) {
-  return (
-    <svg viewBox="0 0 24 24" aria-hidden="true" className={className}>
-      <path fill="#E01E5A" d="M6.5 15.2a1.7 1.7 0 1 1-1.7-1.7h1.7v1.7Zm.85 0a1.7 1.7 0 1 1 3.4 0v4.25a1.7 1.7 0 1 1-3.4 0V15.2Z" />
-      <path fill="#36C5F0" d="M8.85 6.5a1.7 1.7 0 1 1 1.7-1.7v1.7H8.85Zm0 .85a1.7 1.7 0 1 1 0 3.4H4.6a1.7 1.7 0 1 1 0-3.4h4.25Z" />
-      <path fill="#2EB67D" d="M17.5 8.85a1.7 1.7 0 1 1 1.7 1.7h-1.7V8.85Zm-.85 0a1.7 1.7 0 1 1-3.4 0V4.6a1.7 1.7 0 1 1 3.4 0v4.25Z" />
-      <path fill="#ECB22E" d="M15.15 17.5a1.7 1.7 0 1 1-1.7 1.7v-1.7h1.7Zm0-.85a1.7 1.7 0 1 1 0-3.4h4.25a1.7 1.7 0 1 1 0 3.4H15.15Z" />
-    </svg>
-  )
+  return <SlackLogo className={className} />
+}
+
+function HubSpotIcon({ className = 'h-8 w-8' }: { className?: string }) {
+  return <HubSpotLogo className={className} />
 }
 
 function MondayIcon({ className = 'h-8 w-8' }: { className?: string }) {
@@ -73,16 +69,7 @@ function ExcelIcon({ className = 'h-8 w-8' }: { className?: string }) {
 }
 
 function TeamsIcon({ className = 'h-8 w-8' }: { className?: string }) {
-  return (
-    <svg viewBox="0 0 24 24" aria-hidden="true" className={className}>
-      <rect x="8" y="7" width="11" height="11" rx="2" fill="#5059C9" />
-      <circle cx="16.5" cy="5.5" r="2.2" fill="#7B83EB" />
-      <rect x="4" y="9" width="8" height="9" rx="1.5" fill="#7B83EB" />
-      <text x="12.5" y="14.5" textAnchor="middle" fill="#fff" fontSize="5.5" fontWeight="700">
-        T
-      </text>
-    </svg>
-  )
+  return <MicrosoftTeamsLogo className={className} />
 }
 
 function SalesforceIcon({ className = 'h-8 w-8' }: { className?: string }) {
@@ -256,10 +243,8 @@ function DocumintIcon({ className = 'h-8 w-8' }: { className?: string }) {
 }
 
 const simpleMap: Record<string, SimpleIcon> = {
-  airtable: siAirtable,
   notion: siNotion,
   googlesheets: siGooglesheets,
-  hubspot: siHubspot,
   googledrive: siGoogledrive,
   mailchimp: siMailchimp,
   dropbox: siDropbox,
@@ -282,6 +267,8 @@ const simpleMap: Record<string, SimpleIcon> = {
 }
 
 const customMap: Record<string, (props: { className?: string }) => ReactNode> = {
+  airtable: AirtableLogo,
+  hubspot: HubSpotIcon,
   slack: SlackIcon,
   monday: MondayIcon,
   excel: ExcelIcon,

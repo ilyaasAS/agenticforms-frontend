@@ -20,6 +20,7 @@ import {
 } from '../builder/scheduling/schedulingAvailability'
 import { NativeInteractiveCalendar } from '../builder/scheduling/NativeInteractiveCalendar'
 import { toUserFacingErrorMessage } from '../../api/client'
+import { ConfirmActionModal } from '../ui/ConfirmActionModal'
 import {
   Calendar,
   CheckCircle2,
@@ -78,6 +79,8 @@ export function BookingsPage() {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [cancelling, setCancelling] = useState<string | null>(null)
+  const [cancelTargetId, setCancelTargetId] = useState<string | null>(null)
+  const [cancelError, setCancelError] = useState<string | null>(null)
   const [tab, setTab] = useState<Tab>('upcoming')
   const [search, setSearch] = useState('')
   const [toast, setToast] = useState<string | null>(null)
@@ -136,16 +139,17 @@ export function BookingsPage() {
     return list
   }, [bookings, tab, search])
 
-  async function handleCancel(eventId: string) {
-    if (!confirm('Annuler cette réservation ? Le client et vous recevrez un e-mail de notification.'))
-      return
-    setCancelling(eventId)
+  async function confirmCancel() {
+    if (!cancelTargetId) return
+    setCancelling(cancelTargetId)
+    setCancelError(null)
     try {
-      await cancelGoogleCalendarEventAuth(eventId, undefined, true)
-      setBookings((prev) => prev.filter((b) => b.eventId !== eventId))
+      await cancelGoogleCalendarEventAuth(cancelTargetId, undefined, true)
+      setBookings((prev) => prev.filter((b) => b.eventId !== cancelTargetId))
+      setCancelTargetId(null)
       setToast('Réservation annulée — e-mails envoyés.')
     } catch (err) {
-      setError(toUserFacingErrorMessage(err))
+      setCancelError(toUserFacingErrorMessage(err))
     } finally {
       setCancelling(null)
     }
@@ -315,7 +319,10 @@ export function BookingsPage() {
                                 <Edit3 size={14} />
                               </button>
                               <button
-                                onClick={() => void handleCancel(booking.eventId)}
+                                onClick={() => {
+                                  setCancelError(null)
+                                  setCancelTargetId(booking.eventId)
+                                }}
                                 disabled={cancelling === booking.eventId}
                                 className="rounded-lg border border-red-200 p-2 text-red-500 hover:bg-red-50 hover:text-red-700 transition disabled:opacity-50"
                                 title="Annuler la réservation"
@@ -377,6 +384,22 @@ export function BookingsPage() {
             }}
           />
         )}
+
+        {cancelTargetId ? (
+          <ConfirmActionModal
+            title="Annuler cette réservation ?"
+            message="Le client et vous recevrez un e-mail de notification."
+            busy={cancelling === cancelTargetId}
+            busyLabel="Annulation…"
+            error={cancelError}
+            onCancel={() => {
+              if (cancelling) return
+              setCancelTargetId(null)
+              setCancelError(null)
+            }}
+            onConfirm={() => void confirmCancel()}
+          />
+        ) : null}
       </main>
     </DashboardLayout>
   )

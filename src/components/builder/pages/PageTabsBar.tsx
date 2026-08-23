@@ -5,6 +5,7 @@ import type { FormPage } from '../../dashboard/forms/formData'
 import { pageNavLabel } from '../../dashboard/forms/formData'
 import { plainTextFromEndingHtml } from '../ending/sanitizeEndingHtml'
 import { PageTypeGlyph } from './pageTypeIcons'
+import { ConfirmActionModal } from '../../ui/ConfirmActionModal'
 
 type PageTabsBarProps = {
   pages: FormPage[]
@@ -64,6 +65,7 @@ export function PageTabsBar({
   const [menuPos, setMenuPos] = useState<MenuPosition | null>(null)
   const [renamingId, setRenamingId] = useState<string | null>(null)
   const [renameValue, setRenameValue] = useState('')
+  const [pageToDelete, setPageToDelete] = useState<FormPage | null>(null)
   const [dragIndex, setDragIndex] = useState<number | null>(null)
   const [dropIndex, setDropIndex] = useState<number | null>(null)
   const [dragCard, setDragCard] = useState<{
@@ -171,14 +173,14 @@ export function PageTabsBar({
 
   function handleDelete(page: FormPage) {
     closeMenu()
-    if (pages.length <= 1) {
-      window.alert('Il doit rester au moins une page.')
-      return
-    }
-    const label = pageTabLabel(page)
-    if (window.confirm(`Supprimer la page « ${label} » ? Cette action est irréversible.`)) {
-      onDelete(page.id)
-    }
+    if (pages.length <= 1) return
+    setPageToDelete(page)
+  }
+
+  function confirmDeletePage() {
+    if (!pageToDelete) return
+    onDelete(pageToDelete.id)
+    setPageToDelete(null)
   }
 
   function clampDropTarget(targetIndex: number): number | null {
@@ -480,17 +482,30 @@ export function PageTabsBar({
                   onDuplicate(menuPage.id)
                 }}
               />
-              <div className="my-1 border-t border-slate-100" />
-              <MenuItem
-                icon="🗑️"
-                label="Supprimer"
-                danger
-                onClick={() => handleDelete(menuPage)}
-              />
+              {pages.length > 1 ? (
+                <>
+                  <div className="my-1 border-t border-slate-100" />
+                  <MenuItem
+                    icon="🗑️"
+                    label="Supprimer"
+                    danger
+                    onClick={() => handleDelete(menuPage)}
+                  />
+                </>
+              ) : null}
             </div>,
             document.body,
           )
         : null}
+
+      {pageToDelete ? (
+        <ConfirmActionModal
+          title={`Supprimer « ${pageTabLabel(pageToDelete)} »`}
+          message="Toutes les questions posées sur cette page seront supprimées."
+          onCancel={() => setPageToDelete(null)}
+          onConfirm={confirmDeletePage}
+        />
+      ) : null}
     </>
   )
 }

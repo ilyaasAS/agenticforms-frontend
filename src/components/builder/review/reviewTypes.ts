@@ -116,12 +116,16 @@ export function reviewButtonTextColor(bg: string | null | undefined, fallback: s
   return luminance > 0.6 ? '#0f172a' : '#ffffff'
 }
 
+export type ReviewRowKind = 'field' | 'scheduling'
+
 export type ReviewRow = {
-  fieldId: number
+  kind: ReviewRowKind
+  /** Champ formulaire, ou id technique du créneau s’il existe (stockage). */
+  fieldId: number | null
   label: string
   value: string
   unanswered: boolean
-  /** Page formulaire propriétaire (pour « Modifier »). */
+  /** Page source (formulaire ou planification) pour « Modifier ». */
   sourcePageId: string | null
 }
 

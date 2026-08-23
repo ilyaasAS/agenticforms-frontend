@@ -1,14 +1,43 @@
-import type { FormEvent } from 'react'
+import { useState, type FormEvent } from 'react'
 import { Link } from 'react-router-dom'
+import { submitContact } from '../../api/contactApi'
+import { toUserFacingErrorMessage } from '../../api/client'
 import { AuthField } from '../auth/AuthField'
 import { HomeFooter } from '../home/HomeFooter'
 import { HomeNavbar } from '../home/HomeNavbar'
 
-// Page de contact : permet aux utilisateurs d'envoyer une demande via un formulaire
 export function ContactPage() {
-  // Gère la soumission du formulaire (pour l'instant, prévient le comportement par défaut)
-  const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
+  const [name, setName] = useState('')
+  const [email, setEmail] = useState('')
+  const [subject, setSubject] = useState('')
+  const [message, setMessage] = useState('')
+  const [error, setError] = useState<string | null>(null)
+  const [success, setSuccess] = useState<string | null>(null)
+  const [loading, setLoading] = useState(false)
+
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
+    setError(null)
+    setSuccess(null)
+    setLoading(true)
+
+    try {
+      const response = await submitContact({
+        name: name.trim(),
+        email: email.trim(),
+        subject: subject.trim(),
+        message: message.trim(),
+      })
+      setSuccess(response.message)
+      setName('')
+      setEmail('')
+      setSubject('')
+      setMessage('')
+    } catch (err) {
+      setError(toUserFacingErrorMessage(err))
+    } finally {
+      setLoading(false)
+    }
   }
 
   return (
@@ -17,7 +46,6 @@ export function ContactPage() {
 
       <div className="flex flex-1 flex-col justify-center px-6 py-10 sm:px-10 md:px-16 lg:px-20">
         <div className="mx-auto w-full max-w-md">
-          {/* Lien pour revenir à la page d'accueil */}
           <Link
             to="/"
             className="group mb-10 inline-flex items-center gap-1.5 text-sm text-slate-500 transition hover:text-slate-900"
@@ -48,26 +76,66 @@ export function ContactPage() {
               Une question ? Envoyez-nous un message, nous vous répondrons rapidement.
             </p>
 
-            {/* Formulaire de contact */}
-            <form className="space-y-4" onSubmit={handleSubmit}>
-              <AuthField id="name" label="Nom" />
-              <AuthField id="email" label="Email" type="email" />
-              <AuthField id="subject" label="Objet" />
-              {/* Zone de texte multiligne pour le corps du message */}
+            {success ? (
+              <p
+                className="rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800"
+                role="status"
+              >
+                {success}
+              </p>
+            ) : null}
+
+            {error ? (
+              <p
+                className="rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800"
+                role="alert"
+              >
+                {error}
+              </p>
+            ) : null}
+
+            <form className="space-y-4" onSubmit={handleSubmit} noValidate>
+              <AuthField
+                id="name"
+                label="Nom"
+                value={name}
+                onChange={setName}
+                autoComplete="name"
+                required
+              />
+              <AuthField
+                id="email"
+                label="Email"
+                type="email"
+                value={email}
+                onChange={setEmail}
+                autoComplete="email"
+                required
+              />
+              <AuthField
+                id="subject"
+                label="Objet"
+                value={subject}
+                onChange={setSubject}
+                required
+              />
               <textarea
                 id="message"
                 name="message"
                 rows={5}
                 placeholder="Message"
+                value={message}
+                onChange={(event) => setMessage(event.target.value)}
+                required
                 className="w-full resize-y rounded-2xl border border-black/15 bg-white px-5 py-3.5 text-sm text-black outline-none transition placeholder:text-black/45 focus:border-[#2563eb] focus:ring-2 focus:ring-[#2563eb]/20"
               />
 
-              {/* Bouton de soumission */}
               <button
                 type="submit"
-                className="w-full rounded-full bg-[#2563eb] px-5 py-3.5 text-sm font-semibold text-white transition hover:bg-[#1d4ed8]"
+                disabled={loading}
+                className="w-full rounded-full bg-[#2563eb] px-5 py-3.5 text-sm font-semibold text-white transition hover:bg-[#1d4ed8] disabled:cursor-not-allowed disabled:opacity-60"
               >
-                Envoyer
+                {loading ? 'Envoi…' : 'Envoyer'}
               </button>
             </form>
           </div>

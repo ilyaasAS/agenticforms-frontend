@@ -21,7 +21,22 @@ export type LoginConfig = {
 
 export const DEFAULT_EMAIL_LOGIN_BUTTON_TEXT = 'Vérifier l’e-mail'
 export const DEFAULT_PASSWORD_LOGIN_BUTTON_TEXT = 'Continuer'
+export const DEFAULT_EMAIL_LOGIN_TITLE = 'Connectez-vous pour continuer'
 export const DEFAULT_PASSWORD_LOGIN_TITLE = 'Entrez le mot de passe pour continuer'
+export const DEFAULT_LOGIN_DESCRIPTION = 'Description (facultatif)'
+
+/** Titres “par défaut” (FR + anciens EN) : on peut les remplacer au switch E-mail ↔ Mot de passe. */
+export const GENERIC_LOGIN_TITLES = new Set([
+  '',
+  'Login',
+  'Login to continue',
+  DEFAULT_EMAIL_LOGIN_TITLE,
+  DEFAULT_PASSWORD_LOGIN_TITLE,
+])
+
+export function isGenericLoginTitle(title: string | undefined | null): boolean {
+  return GENERIC_LOGIN_TITLES.has((title ?? '').trim())
+}
 
 export const DEFAULT_LOGIN_CONFIG: LoginConfig = {
   verificationType: 'email',
@@ -34,8 +49,8 @@ export const DEFAULT_LOGIN_CONFIG: LoginConfig = {
   limitTitle: 'Vous avez déjà soumis ce formulaire',
   limitSubtitle: 'Contactez le propriétaire du formulaire.',
   emailSubject: 'Votre code de sécurité',
-  title: 'Login to continue',
-  description: 'Description (optional)',
+  title: DEFAULT_EMAIL_LOGIN_TITLE,
+  description: DEFAULT_LOGIN_DESCRIPTION,
 }
 
 function parseMethods(raw: unknown): LoginMethod[] {
@@ -62,11 +77,27 @@ export function normalizeLoginConfig(raw: unknown): LoginConfig {
     typeof obj.buttonText === 'string' && obj.buttonText.trim() ? obj.buttonText.trim() : ''
   const buttonText = resolveLoginButtonText(verificationType, rawButtonText)
   const rawTitle = typeof obj.title === 'string' && obj.title.trim() ? obj.title.trim() : ''
-  const title =
-    rawTitle ||
-    (verificationType === 'password'
-      ? DEFAULT_PASSWORD_LOGIN_TITLE
-      : DEFAULT_LOGIN_CONFIG.title)
+  // Migre les anciens titres EN + aligne titre générique sur le mode actif (E-mail ↔ Mot de passe)
+  let title = rawTitle
+  if (!title || title === 'Login to continue' || title === 'Login') {
+    title =
+      verificationType === 'password' ? DEFAULT_PASSWORD_LOGIN_TITLE : DEFAULT_EMAIL_LOGIN_TITLE
+  } else if (
+    verificationType === 'email' &&
+    title === DEFAULT_PASSWORD_LOGIN_TITLE
+  ) {
+    title = DEFAULT_EMAIL_LOGIN_TITLE
+  } else if (
+    verificationType === 'password' &&
+    title === DEFAULT_EMAIL_LOGIN_TITLE
+  ) {
+    title = DEFAULT_PASSWORD_LOGIN_TITLE
+  }
+  const rawDescription = typeof obj.description === 'string' ? obj.description : ''
+  const description =
+    rawDescription === 'Description (optional)' || !rawDescription
+      ? DEFAULT_LOGIN_DESCRIPTION
+      : rawDescription
   return {
     verificationType,
     methods: parseMethods(obj.methods),
@@ -88,8 +119,7 @@ export function normalizeLoginConfig(raw: unknown): LoginConfig {
         ? obj.emailSubject.trim()
         : DEFAULT_LOGIN_CONFIG.emailSubject,
     title,
-    description:
-      typeof obj.description === 'string' ? obj.description : DEFAULT_LOGIN_CONFIG.description,
+    description,
     passwordConfigured: obj.passwordConfigured === true,
   }
 }
@@ -115,7 +145,11 @@ export function resolveLoginButtonText(
     }
     return trimmed
   }
-  return trimmed || DEFAULT_EMAIL_LOGIN_BUTTON_TEXT
+  // Mode e-mail : remplace le libellé générique « Continuer » du mode mot de passe
+  if (!trimmed || trimmed === DEFAULT_PASSWORD_LOGIN_BUTTON_TEXT) {
+    return DEFAULT_EMAIL_LOGIN_BUTTON_TEXT
+  }
+  return trimmed
 }
 
 export function loginButtonLabel(config: LoginConfig): string {

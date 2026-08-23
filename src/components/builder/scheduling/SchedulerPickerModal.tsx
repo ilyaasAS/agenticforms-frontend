@@ -1,3 +1,11 @@
+import { Lock } from 'lucide-react'
+import {
+  CalComLogo,
+  CalendlyLogo,
+  GoogleCalendarLogo,
+  OutlookLogo,
+} from '../../brand/brandLogos'
+
 type SchedulerId = 'native' | 'calendly' | 'calcom'
 
 type SchedulerPickerModalProps = {
@@ -5,49 +13,15 @@ type SchedulerPickerModalProps = {
   onSelect: (id: SchedulerId) => void
 }
 
-function GoogleCalendarIcon() {
+function ComingSoonBadge() {
   return (
-    <svg viewBox="0 0 32 32" className="h-8 w-8" aria-hidden>
-      <rect x="2" y="6" width="28" height="24" rx="3" fill="#fff" stroke="#1A73E8" strokeWidth="2" />
-      <path fill="#1A73E8" d="M2 6h28v7H2z" />
-      <rect x="7" y="2" width="3" height="7" rx="1" fill="#EA4335" />
-      <rect x="22" y="2" width="3" height="7" rx="1" fill="#FBBC04" />
-      <rect x="10" y="16" width="4" height="4" rx="0.6" fill="#34A853" />
-      <rect x="16" y="16" width="4" height="4" rx="0.6" fill="#1A73E8" />
-      <rect x="22" y="16" width="4" height="4" rx="0.6" fill="#EA4335" />
-    </svg>
-  )
-}
-
-function OutlookIcon() {
-  return (
-    <svg viewBox="0 0 32 32" className="h-8 w-8" aria-hidden>
-      <rect x="12" y="8" width="18" height="16" rx="1.5" fill="#28A8EA" />
-      <rect x="2" y="6" width="16" height="20" rx="2" fill="#185ABD" />
-      <path fill="#fff" d="M6 12.2h8v1.6h-3.2V20H8.4v-6.2H6z" />
-    </svg>
-  )
-}
-
-function CalendlyLogo() {
-  return (
-    <svg viewBox="0 0 48 48" className="h-12 w-12" aria-hidden>
-      <circle cx="24" cy="24" r="24" fill="#006BFF" />
-      <path
-        fill="#fff"
-        d="M24 10c-7.7 0-14 6.3-14 14s6.3 14 14 14 14-6.3 14-14c0-1.1-.1-2.1-.4-3.1h-6.3c.4 1 .6 2 .6 3.1 0 4.4-3.6 8-8 8s-8-3.6-8-8 3.6-8 8-8c1.1 0 2.1.2 3.1.6V10.4C26.1 10.1 25.1 10 24 10z"
-      />
-    </svg>
-  )
-}
-
-function CalComLogo() {
-  return (
-    <svg viewBox="0 0 48 48" className="h-12 w-12" aria-hidden>
-      <rect width="48" height="48" rx="12" fill="#111827" />
-      <circle cx="24" cy="24" r="10" fill="none" stroke="#fff" strokeWidth="3" />
-      <path d="M30 18 18 30" stroke="#fff" strokeWidth="3" strokeLinecap="round" />
-    </svg>
+    <span
+      className="absolute left-3 top-3 inline-flex items-center gap-1 rounded-full bg-slate-200/90 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-slate-600"
+      title="Bientôt disponible"
+    >
+      <Lock size={10} strokeWidth={2.5} aria-hidden />
+      Bientôt
+    </span>
   )
 }
 
@@ -85,12 +59,9 @@ export function SchedulerPickerModal({ onClose, onSelect }: SchedulerPickerModal
             onClick={() => onSelect('native')}
             className="relative flex flex-col items-center rounded-2xl border border-slate-200 bg-white px-4 py-8 text-center transition hover:border-slate-300 hover:shadow-sm"
           >
-            <span className="absolute left-3 top-3 rounded-full bg-[#fff4e5] px-2 py-0.5 text-[10px] font-semibold text-[#f97316]">
-              Gratuit
-            </span>
-            <span className="mb-4 flex items-center gap-2">
-              <GoogleCalendarIcon />
-              <OutlookIcon />
+            <span className="mb-4 flex items-center gap-3">
+              <GoogleCalendarLogo className="h-12 w-12" />
+              <OutlookLogo className="h-12 w-12" />
             </span>
             <span className="text-sm font-semibold text-slate-900">Planification</span>
             <span className="mt-1 text-xs text-slate-500">Planification native via AgenticForms</span>
@@ -101,7 +72,6 @@ export function SchedulerPickerModal({ onClose, onSelect }: SchedulerPickerModal
             onClick={() => onSelect('calendly')}
             className="relative flex flex-col items-center rounded-2xl border border-slate-200 bg-white px-4 py-8 text-center transition hover:border-slate-300 hover:shadow-sm"
           >
-            <span className="absolute left-3 top-3 text-[11px] font-medium text-slate-400">Prime</span>
             <span className="mb-4">
               <CalendlyLogo />
             </span>
@@ -110,10 +80,12 @@ export function SchedulerPickerModal({ onClose, onSelect }: SchedulerPickerModal
 
           <button
             type="button"
-            onClick={() => onSelect('calcom')}
-            className="relative flex flex-col items-center rounded-2xl border border-slate-200 bg-white px-4 py-8 text-center transition hover:border-slate-300 hover:shadow-sm"
+            disabled
+            title="Bientôt disponible"
+            aria-label="Cal.com — bientôt disponible"
+            className="relative flex cursor-not-allowed flex-col items-center rounded-2xl border border-slate-200 bg-white px-4 py-8 text-center opacity-70"
           >
-            <span className="absolute left-3 top-3 text-[11px] font-medium text-slate-400">Prime</span>
+            <ComingSoonBadge />
             <span className="mb-4">
               <CalComLogo />
             </span>
