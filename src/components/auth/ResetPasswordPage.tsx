@@ -6,7 +6,7 @@ import { AuthField } from './AuthField'
 import { AuthLayout } from './AuthLayout'
 
 function isStrongPassword(password: string): boolean {
-  return password.length >= 8
+  return password.length >= 16
     && /[A-Z]/.test(password)
     && /[\d\W_]/.test(password)
 }
@@ -31,7 +31,7 @@ export function ResetPasswordPage() {
     }
 
     if (!isStrongPassword(password)) {
-      setError('Le mot de passe doit contenir au moins 8 caractères, une majuscule et un chiffre ou caractère spécial.')
+      setError('Le mot de passe doit contenir au moins 16 caractères, une majuscule et un chiffre ou caractère spécial.')
       return
     }
 
@@ -97,12 +97,13 @@ export function ResetPasswordPage() {
             <form className="space-y-4" onSubmit={handleSubmit}>
               <AuthField
                 id="password"
-                label="Nouveau mot de passe"
+                label="Nouveau mot de passe (min. 16 caractères)"
                 type="password"
                 autoComplete="new-password"
                 value={password}
                 onChange={setPassword}
                 required
+                minLength={16}
               />
               <AuthField
                 id="confirm-password"
@@ -112,6 +113,7 @@ export function ResetPasswordPage() {
                 value={confirmPassword}
                 onChange={setConfirmPassword}
                 required
+                minLength={16}
               />
 
               {error ? (

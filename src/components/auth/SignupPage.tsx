@@ -35,10 +35,10 @@ export function SignupPage() {
     event.preventDefault()
     setError(null)
 
-    if (password.length < 8
+    if (password.length < 16
         || !/[A-Z]/.test(password)
         || !/[\d\W_]/.test(password)) {
-      setError('Le mot de passe doit contenir au moins 8 caractères, une majuscule et un chiffre ou caractère spécial.')
+      setError('Le mot de passe doit contenir au moins 16 caractères, une majuscule et un chiffre ou caractère spécial.')
       return
     }
 
@@ -81,14 +81,14 @@ export function SignupPage() {
           />
           <AuthField
             id="password"
-            label="Mot de passe (min. 8 caractères)"
+            label="Mot de passe (min. 16 caractères)"
             type="password"
             autoComplete="new-password"
             placeholder="Mot de passe"
             value={password}
             onChange={setPassword}
             required
-            minLength={8}
+            minLength={16}
           />
 
           {error ? (

@@ -132,7 +132,8 @@ function AdminUsersContent() {
           type="password"
           value={password}
           onChange={(event) => setPassword(event.target.value)}
-          placeholder="Mot de passe (8 car., 1 maj, 1 chiffre)"
+          placeholder="Mot de passe (16 car., 1 maj, 1 chiffre)"
+          minLength={16}
           className="rounded-xl border border-slate-200 px-3 py-2 text-sm outline-none focus:border-[#2563eb]"
         />
         <input

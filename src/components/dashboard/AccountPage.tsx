@@ -39,6 +39,7 @@ function ProfileField({
   autoComplete,
   name,
   required,
+  minLength,
 }: {
   label: string
   value: string
@@ -49,6 +50,7 @@ function ProfileField({
   autoComplete?: string
   name?: string
   required?: boolean
+  minLength?: number
 }) {
   const isControlledEditable = !disabled && onChange !== undefined
 
@@ -64,6 +66,7 @@ function ProfileField({
         readOnly={disabled}
         autoComplete={autoComplete}
         required={required}
+        minLength={minLength}
         onChange={
           isControlledEditable
             ? (event) => onChange(event.target.value)
@@ -364,7 +367,7 @@ function PasswordSecuritySection() {
           />
         ) : null}
         <ProfileField
-          label="Nouveau mot de passe"
+          label="Nouveau mot de passe (min. 16 caractères)"
           type="password"
           value={newPassword}
           onChange={setNewPassword}
@@ -372,7 +375,8 @@ function PasswordSecuritySection() {
           autoComplete="new-password"
           name="newPassword"
           required
-          placeholder="8+ caractères, 1 majuscule, 1 chiffre ou symbole"
+          minLength={16}
+          placeholder="16+ caractères, 1 majuscule, 1 chiffre ou symbole"
         />
         <ProfileField
           label="Confirmer le nouveau mot de passe"
