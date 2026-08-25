@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { createPortal } from 'react-dom'
 import { ElementLogicFields } from '../logic/ElementLogicSection'
 import { LogicReferencePicker } from '../logic/LogicReferencePicker'
 import { SettingsReferenceField } from '../logic/SettingsReferenceField'
@@ -143,6 +144,22 @@ import {
   resolveShowSignatureUpload,
   resolveSignatureHeader,
 } from './signatureField'
+
+
+function PortalOverlay({ children }: { children: ReactNode }) {
+  return createPortal(
+    <div
+      className="fixed inset-0 z-[90] flex items-center justify-center bg-slate-900/50 p-4"
+      data-form-settings-panel
+      role="dialog"
+      aria-modal="true"
+    >
+      {children}
+    </div>,
+    document.body,
+  )
+}
+
 
 type FieldSettingsSidebarProps = {
   question: FormQuestion
@@ -807,9 +824,17 @@ export function FieldSettingsSidebar({
         <div className="relative flex items-center gap-1" ref={menuRef}>
           <button
             type="button"
-            onClick={() => setMenuOpen((value) => !value)}
+            onClick={() => {
+              if (menuOpen || typeOpen) {
+                setMenuOpen(false)
+                setTypeOpen(false)
+              } else {
+                setMenuOpen(true)
+              }
+            }}
             className="rounded-md px-2 py-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
             aria-label="Plus"
+            aria-expanded={menuOpen || typeOpen}
           >
             ···
           </button>
@@ -821,7 +846,20 @@ export function FieldSettingsSidebar({
           >
             ✕
           </button>
-          {menuOpen ? (
+          {typeOpen ? (
+            <div className="absolute right-0 top-8 z-20 max-h-72 w-52 overflow-y-auto rounded-xl border border-slate-200 bg-white py-1 shadow-xl">
+              {similarTypeOptions.map((element) => (
+                <MenuBtn
+                  key={element.id}
+                  label={element.label}
+                  onClick={() => {
+                    setTypeOpen(false)
+                    void onChangeType(question.id_question, element.id)
+                  }}
+                />
+              ))}
+            </div>
+          ) : menuOpen ? (
             <div className="absolute right-0 top-8 z-20 w-48 overflow-hidden rounded-xl border border-slate-200 bg-white py-1 shadow-xl">
               <MenuBtn
                 label="Dupliquer"
@@ -865,20 +903,6 @@ export function FieldSettingsSidebar({
                   void onDelete(question.id_question)
                 }}
               />
-            </div>
-          ) : null}
-          {typeOpen ? (
-            <div className="absolute right-0 top-8 z-20 max-h-72 w-52 overflow-y-auto rounded-xl border border-slate-200 bg-white py-1 shadow-xl">
-              {similarTypeOptions.map((element) => (
-                <MenuBtn
-                  key={element.id}
-                  label={element.label}
-                  onClick={() => {
-                    setTypeOpen(false)
-                    void onChangeType(question.id_question, element.id)
-                  }}
-                />
-              ))}
             </div>
           ) : null}
         </div>
@@ -1595,7 +1619,7 @@ export function FieldSettingsSidebar({
             </SettingsAccordion>
 
             {mappingIndex != null && choiceOptions[mappingIndex] != null ? (
-              <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4">
+              <PortalOverlay>
                 <div className="w-full max-w-sm rounded-2xl border border-slate-200 bg-white p-4 shadow-xl">
                   <div className="mb-3 flex items-center justify-between gap-2">
                     <p className="text-sm font-semibold text-slate-900">
@@ -1641,7 +1665,7 @@ export function FieldSettingsSidebar({
                     Terminé
                   </button>
                 </div>
-              </div>
+              </PortalOverlay>
             ) : null}
           </>
         ) : isCheckbox ? (
@@ -2018,7 +2042,7 @@ export function FieldSettingsSidebar({
             </SettingsAccordion>
 
             {mappingIndex != null && choiceOptions[mappingIndex] != null ? (
-              <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4">
+              <PortalOverlay>
                 <div className="w-full max-w-sm rounded-2xl border border-slate-200 bg-white p-4 shadow-xl">
                   <div className="mb-3 flex items-center justify-between gap-2">
                     <p className="text-sm font-semibold text-slate-900">
@@ -2064,12 +2088,15 @@ export function FieldSettingsSidebar({
                     Terminé
                   </button>
                 </div>
-              </div>
+              </PortalOverlay>
             ) : null}
 
             {bulkOpen ? (
-              <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4">
-                <div className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-4 shadow-xl">
+              <PortalOverlay>
+                <div
+                  className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-4 shadow-xl"
+                  onPointerDown={(event) => event.stopPropagation()}
+                >
                   <p className="text-sm font-semibold text-slate-900">Ajout en vrac</p>
                   <p className="mt-1 text-xs text-slate-500">
                     Une option par ligne. Remplace la liste actuelle.
@@ -2078,7 +2105,7 @@ export function FieldSettingsSidebar({
                     value={bulkText}
                     onChange={(event) => setBulkText(event.target.value)}
                     rows={8}
-                    className="mt-3 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm outline-none focus:border-[#2563eb]"
+                    className="mt-3 w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 caret-slate-900 outline-none placeholder:text-slate-400 focus:border-[#2563eb]"
                   />
                   <div className="mt-3 flex justify-end gap-2">
                     <button
@@ -2101,7 +2128,7 @@ export function FieldSettingsSidebar({
                     </button>
                   </div>
                 </div>
-              </div>
+              </PortalOverlay>
             ) : null}
           </>
         ) : isDropdown ? (
@@ -2274,7 +2301,7 @@ export function FieldSettingsSidebar({
             </SettingsAccordion>
 
             {mappingIndex != null && choiceOptions[mappingIndex] != null ? (
-              <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4">
+              <PortalOverlay>
                 <div className="w-full max-w-sm rounded-2xl border border-slate-200 bg-white p-4 shadow-xl">
                   <div className="mb-3 flex items-center justify-between gap-2">
                     <p className="text-sm font-semibold text-slate-900">
@@ -2320,12 +2347,15 @@ export function FieldSettingsSidebar({
                     Terminé
                   </button>
                 </div>
-              </div>
+              </PortalOverlay>
             ) : null}
 
             {bulkOpen ? (
-              <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4">
-                <div className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-4 shadow-xl">
+              <PortalOverlay>
+                <div
+                  className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-4 shadow-xl"
+                  onPointerDown={(event) => event.stopPropagation()}
+                >
                   <p className="text-sm font-semibold text-slate-900">Ajout en vrac</p>
                   <p className="mt-1 text-xs text-slate-500">
                     Une option par ligne. Remplace la liste actuelle.
@@ -2334,7 +2364,7 @@ export function FieldSettingsSidebar({
                     value={bulkText}
                     onChange={(event) => setBulkText(event.target.value)}
                     rows={8}
-                    className="mt-3 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm outline-none focus:border-[#2563eb]"
+                    className="mt-3 w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 caret-slate-900 outline-none placeholder:text-slate-400 focus:border-[#2563eb]"
                   />
                   <div className="mt-3 flex justify-end gap-2">
                     <button
@@ -2357,7 +2387,7 @@ export function FieldSettingsSidebar({
                     </button>
                   </div>
                 </div>
-              </div>
+              </PortalOverlay>
             ) : null}
           </>
         ) : isChoiceMatrix ? (
@@ -2628,7 +2658,7 @@ export function FieldSettingsSidebar({
             </SettingsAccordion>
 
             {mappingIndex != null && choiceOptions[mappingIndex] != null ? (
-              <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4">
+              <PortalOverlay>
                 <div className="w-full max-w-sm rounded-2xl border border-slate-200 bg-white p-4 shadow-xl">
                   <div className="mb-3 flex items-center justify-between gap-2">
                     <p className="text-sm font-semibold text-slate-900">
@@ -2674,7 +2704,7 @@ export function FieldSettingsSidebar({
                     Terminé
                   </button>
                 </div>
-              </div>
+              </PortalOverlay>
             ) : null}
           </>
         ) : isMultipleChoice ? (
@@ -2875,7 +2905,7 @@ export function FieldSettingsSidebar({
             </SettingsAccordion>
 
             {mappingIndex != null && choiceOptions[mappingIndex] != null ? (
-              <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4">
+              <PortalOverlay>
                 <div className="w-full max-w-sm rounded-2xl border border-slate-200 bg-white p-4 shadow-xl">
                   <div className="mb-3 flex items-center justify-between gap-2">
                     <p className="text-sm font-semibold text-slate-900">
@@ -2921,7 +2951,7 @@ export function FieldSettingsSidebar({
                     Terminé
                   </button>
                 </div>
-              </div>
+              </PortalOverlay>
             ) : null}
           </>
         ) : isDateTime ? (

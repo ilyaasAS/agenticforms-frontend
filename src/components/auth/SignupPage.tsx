@@ -74,6 +74,7 @@ export function SignupPage() {
             label="Email"
             type="email"
             autoComplete="email"
+            placeholder="Email"
             value={email}
             onChange={setEmail}
             required
@@ -83,6 +84,7 @@ export function SignupPage() {
             label="Mot de passe (min. 8 caractères)"
             type="password"
             autoComplete="new-password"
+            placeholder="Mot de passe"
             value={password}
             onChange={setPassword}
             required

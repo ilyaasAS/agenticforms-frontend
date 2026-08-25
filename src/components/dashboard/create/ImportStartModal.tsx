@@ -1,3 +1,4 @@
+import { createPortal } from 'react-dom'
 import { BlankFormIcon } from './CreateOptionIcons'
 import {
   GoogleFormsIcon,
@@ -96,9 +97,9 @@ function OptionIcon({ id }: { id: ImportStartOptionId }) {
 }
 
 export function ImportStartModal({ onBack, onClose, onSelect }: ImportStartModalProps) {
-  return (
+  return createPortal(
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"
+      className="fixed inset-0 z-[90] flex items-center justify-center bg-black/40 p-4"
       onClick={onClose}
       role="presentation"
     >
@@ -148,6 +149,7 @@ export function ImportStartModal({ onBack, onClose, onSelect }: ImportStartModal
           ))}
         </div>
       </div>
-    </div>
+    </div>,
+    document.body,
   )
 }

@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { Link } from 'react-router-dom'
 import { publicFormUrl } from '../../api/publicFormApi'
 import type { DashboardForm } from './dashboardData'
+import { useWorkspace } from '../../workspace/WorkspaceContext'
 import { FormOptionIcon, SchedulingOptionIcon } from './create/CreateOptionIcons'
 import { LinkIcon, MoreHorizontalIcon } from './DashboardIcons'
 
@@ -22,6 +24,11 @@ type FormListItemProps = FormCardProps & FormItemActions
 
 function fieldCountLabel(count: number): string {
   return count <= 1 ? `${count} champ` : `${count} champs`
+}
+
+function formEditPath(formId: number, workspaceId: number | null): string {
+  const base = `/dashboard/forms/${formId}/edit`
+  return workspaceId != null ? `${base}?workspaceId=${workspaceId}` : base
 }
 
 function FormKindLogo({
@@ -210,10 +217,11 @@ function FormActionButtons(props: FormCardProps & FormItemActions) {
 }
 
 export function FormRecentCard({ form, ...actions }: FormListItemProps) {
+  const { activeWorkspaceId } = useWorkspace()
   return (
     <div className="group relative flex min-w-[180px] flex-1 flex-col rounded-xl border border-slate-200 bg-white transition hover:border-slate-300 hover:shadow-sm sm:min-w-[200px]">
       <Link
-        to={`/dashboard/forms/${form.id}/edit`}
+        to={formEditPath(form.id, activeWorkspaceId)}
         className="flex flex-1 flex-col items-center px-4 pb-12 pt-6 text-center"
       >
         <div className="mb-4">
@@ -233,10 +241,11 @@ export function FormRecentCard({ form, ...actions }: FormListItemProps) {
 }
 
 export function FormListItem({ form, ...actions }: FormListItemProps) {
+  const { activeWorkspaceId } = useWorkspace()
   return (
     <div className="group flex w-full items-center gap-4 rounded-xl border border-slate-200 bg-white px-4 py-4 transition hover:border-slate-300 sm:px-5">
       <Link
-        to={`/dashboard/forms/${form.id}/edit`}
+        to={formEditPath(form.id, activeWorkspaceId)}
         className="flex min-w-0 flex-1 items-center gap-4 text-left transition hover:opacity-90"
       >
         <FormKindLogo scheduling={form.scheduling} size="sm" />
@@ -270,9 +279,9 @@ export function ConfirmDeleteFormModal({
   onConfirm,
   onCancel,
 }: ConfirmDeleteModalProps) {
-  return (
+  return createPortal(
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"
+      className="fixed inset-0 z-[90] flex items-center justify-center bg-black/40 p-4"
       onClick={onCancel}
     >
       <div
@@ -308,7 +317,8 @@ export function ConfirmDeleteFormModal({
           </button>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body,
   )
 }
 
@@ -329,9 +339,9 @@ export function RenameFormModal({
 }: RenameModalProps) {
   const [value, setValue] = useState(form.title)
 
-  return (
+  return createPortal(
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"
+      className="fixed inset-0 z-[90] flex items-center justify-center bg-black/40 p-4"
       onClick={onCancel}
     >
       <div
@@ -380,6 +390,7 @@ export function RenameFormModal({
           </button>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body,
   )
 }

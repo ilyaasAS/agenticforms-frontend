@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { createPortal } from 'react-dom'
 import { toUserFacingErrorMessage } from '../../../api/client'
 import { useWorkspace } from '../../../workspace/WorkspaceContext'
 
@@ -36,9 +37,9 @@ export function CreateWorkspaceModal({ onClose }: CreateWorkspaceModalProps) {
     }
   }
 
-  return (
+  return createPortal(
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"
+      className="fixed inset-0 z-[90] flex items-center justify-center bg-black/40 p-4"
       onClick={onClose}
       role="presentation"
     >
@@ -110,6 +111,7 @@ export function CreateWorkspaceModal({ onClose }: CreateWorkspaceModalProps) {
           </div>
         </form>
       </div>
-    </div>
+    </div>,
+    document.body,
   )
 }

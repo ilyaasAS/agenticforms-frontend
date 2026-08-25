@@ -26,7 +26,7 @@ type AuthContextValue = {
   isBootstrapping: boolean
   /** Alias explicite de isBootstrapping. */
   isAuthLoading: boolean
-  login: (email: string, password: string) => Promise<void>
+  login: (email: string, password: string, rememberMe?: boolean) => Promise<void>
   /** Crée le compte et envoie l'e-mail de vérification (pas de session). */
   register: (email: string, password: string) => Promise<void>
   completeOAuth: (code: string) => Promise<void>
@@ -143,8 +143,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }, [])
 
-  const login = useCallback(async (email: string, password: string) => {
-    await loginRequest({ email, password })
+  const login = useCallback(async (email: string, password: string, rememberMe = false) => {
+    await loginRequest({ email, password, rememberMe })
     clearStoredToken()
     await refreshProfile()
   }, [refreshProfile])

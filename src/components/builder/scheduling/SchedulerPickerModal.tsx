@@ -1,3 +1,4 @@
+import { createPortal } from 'react-dom'
 import { Lock } from 'lucide-react'
 import {
   CalComLogo,
@@ -26,9 +27,9 @@ function ComingSoonBadge() {
 }
 
 export function SchedulerPickerModal({ onClose, onSelect }: SchedulerPickerModalProps) {
-  return (
+  return createPortal(
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"
+      className="fixed inset-0 z-[90] flex items-center justify-center bg-black/40 p-4"
       onClick={onClose}
       role="presentation"
     >
@@ -93,6 +94,7 @@ export function SchedulerPickerModal({ onClose, onSelect }: SchedulerPickerModal
           </button>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body,
   )
 }

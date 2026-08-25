@@ -7,6 +7,7 @@ type AuthFieldProps = {
   value?: string
   onChange?: (value: string) => void
   autoComplete?: string
+  placeholder?: string
   required?: boolean
   minLength?: number
 }
@@ -18,6 +19,7 @@ export function AuthField({
   value,
   onChange,
   autoComplete,
+  placeholder,
   required,
   minLength,
 }: AuthFieldProps) {
@@ -32,6 +34,7 @@ export function AuthField({
         id={id}
         name={id}
         type={type}
+        placeholder={placeholder}
         {...(isControlled
           ? {
               value,
@@ -41,7 +44,7 @@ export function AuthField({
         autoComplete={autoComplete}
         required={required}
         minLength={minLength}
-        className="w-full rounded-full border border-black/15 bg-white px-5 py-3.5 text-sm text-black outline-none transition focus:border-[#2563eb] focus:ring-2 focus:ring-[#2563eb]/20"
+        className="w-full rounded-full border border-black/15 bg-white px-5 py-3.5 text-sm text-black outline-none transition placeholder:text-black/35 focus:border-[#2563eb] focus:ring-2 focus:ring-[#2563eb]/20"
       />
     </div>
   )

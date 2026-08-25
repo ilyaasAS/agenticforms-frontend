@@ -12,6 +12,7 @@ import {
 import type { FormTheme } from '../../dashboard/forms/formData'
 import {
   emailDomainAllowed,
+  loginDescriptionForDisplay,
   loginMethodEnabled,
   type LoginConfig,
 } from './loginTypes'
@@ -167,9 +168,9 @@ export function LoginPublicView({
         <h2 className="text-2xl font-semibold" style={{ color: theme.textColor }}>
           {config.title}
         </h2>
-        {config.description.trim() ? (
+        {loginDescriptionForDisplay(config.description) ? (
           <p className="text-sm" style={{ color: theme.mutedColor }}>
-            {config.description}
+            {loginDescriptionForDisplay(config.description)}
           </p>
         ) : null}
       </div>

@@ -51,7 +51,7 @@ export function GuestInvitesSection({
             value={interactive ? inviteName : ''}
             onChange={(event) => onInviteNameChange(event.target.value)}
             placeholder="Prénom"
-            className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm outline-none"
+            className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 caret-slate-900 outline-none placeholder:text-slate-400"
           />
           <div className="flex gap-2">
             <input
@@ -66,7 +66,7 @@ export function GuestInvitesSection({
                 }
               }}
               placeholder="E-mail de l’invité"
-              className="min-w-0 flex-1 rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm outline-none"
+              className="min-w-0 flex-1 rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 caret-slate-900 outline-none placeholder:text-slate-400"
             />
             <button
               type="button"

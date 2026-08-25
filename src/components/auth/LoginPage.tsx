@@ -17,6 +17,7 @@ export function LoginPage() {
 
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
+  const [rememberMe, setRememberMe] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [loading, setLoading] = useState(false)
 
@@ -49,7 +50,7 @@ export function LoginPage() {
     setLoading(true)
 
     try {
-      await login(email.trim(), password)
+      await login(email.trim(), password, rememberMe)
       navigate(from, { replace: true })
     } catch (err) {
       setError(toUserFacingErrorMessage(err))
@@ -70,6 +71,7 @@ export function LoginPage() {
             label="Email"
             type="email"
             autoComplete="email"
+            placeholder="Email"
             value={email}
             onChange={setEmail}
             required
@@ -79,12 +81,23 @@ export function LoginPage() {
             label="Mot de passe"
             type="password"
             autoComplete="current-password"
+            placeholder="Mot de passe"
             value={password}
             onChange={setPassword}
             required
           />
 
-          <div className="flex justify-end text-sm">
+          <div className="flex items-center justify-between gap-3 text-sm">
+            <label htmlFor="remember-me" className="flex items-center gap-2 text-black/70">
+              <input
+                id="remember-me"
+                type="checkbox"
+                checked={rememberMe}
+                onChange={(event) => setRememberMe(event.target.checked)}
+                className="h-4 w-4 rounded border-black/20 accent-[#2563eb]"
+              />
+              Se souvenir de moi
+            </label>
             <Link to="/forgot-password" className="text-black/70 transition hover:text-black">
               Mot de passe oublié ?
             </Link>

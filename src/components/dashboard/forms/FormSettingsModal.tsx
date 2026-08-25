@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { useNavigate } from 'react-router-dom'
 import { formStatusLabel } from '../../../forms/types'
 import { useFormEditor } from './FormEditorContext'
@@ -82,9 +83,9 @@ export function FormSettingsModal({ onClose }: FormSettingsModalProps) {
 
   const statusLabel = formStatusLabel(form.status)
 
-  return (
+  return createPortal(
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"
+      className="fixed inset-0 z-[90] flex items-center justify-center bg-black/40 p-4"
       onClick={onClose}
     >
       <div
@@ -196,6 +197,7 @@ export function FormSettingsModal({ onClose }: FormSettingsModalProps) {
           </div>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body,
   )
 }

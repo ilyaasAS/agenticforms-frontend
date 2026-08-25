@@ -8,8 +8,9 @@ import {
   useState,
   type ReactNode,
 } from 'react'
-import { useSearchParams } from 'react-router-dom'
+import { useSearchParams, useNavigate, useLocation } from 'react-router-dom'
 import { toUserFacingErrorMessage } from '../../../api/client'
+import { ApiError } from '../../../auth/types'
 import {
   createForm,
   createFormField,
@@ -149,7 +150,9 @@ function requireWorkspaceId(activeWorkspaceId: number | null): number {
 }
 
 export function FormEditorProvider({ children }: { children: ReactNode }) {
-  const { activeWorkspaceId } = useWorkspace()
+  const { activeWorkspaceId, workspaces, switchWorkspace } = useWorkspace()
+  const navigate = useNavigate()
+  const location = useLocation()
   const [searchParams] = useSearchParams()
   const queryWorkspaceId = Number(searchParams.get('workspaceId'))
   const formWorkspaceId =
@@ -325,14 +328,40 @@ export function FormEditorProvider({ children }: { children: ReactNode }) {
 
   const fetchFormById = useCallback(
     async (formId: number, options?: { resetPage?: boolean }) => {
-      const workspaceId = requireWorkspaceId(formWorkspaceId)
+      let workspaceId = requireWorkspaceId(formWorkspaceId)
       const switchingForm = formRef.current.id_form !== formId
       const resetPage = options?.resetPage ?? switchingForm
+      const hasExplicitWorkspace =
+        Number.isFinite(queryWorkspaceId) && queryWorkspaceId > 0
       setIsLoading(true)
       setError(null)
       try {
         const current = formRef.current
-        const detail = await getForm(workspaceId, formId)
+        let detail
+        try {
+          detail = await getForm(workspaceId, formId)
+        } catch (err) {
+          const is404 = err instanceof ApiError && err.status === 404
+          if (!is404 || hasExplicitWorkspace) {
+            throw err
+          }
+          let resolved: Awaited<ReturnType<typeof getForm>> | null = null
+          for (const workspace of workspaces) {
+            if (workspace.id === workspaceId) continue
+            try {
+              resolved = await getForm(workspace.id, formId)
+              workspaceId = workspace.id
+              await switchWorkspace(workspace.id)
+              break
+            } catch {
+              // Essayer le workspace suivant.
+            }
+          }
+          if (!resolved) {
+            throw err
+          }
+          detail = resolved
+        }
         let storedBg: string | null = null
         try {
           storedBg = sessionStorage.getItem(`agenticforms.formBg.${formId}`)
@@ -369,6 +398,14 @@ export function FormEditorProvider({ children }: { children: ReactNode }) {
             )
           }
         }
+        if (!hasExplicitWorkspace && workspaceId) {
+          const nextParams = new URLSearchParams(searchParams)
+          nextParams.set('workspaceId', String(workspaceId))
+          const search = nextParams.toString()
+          navigate(`${location.pathname}${search ? `?${search}` : ''}${location.hash}`, {
+            replace: true,
+          })
+        }
         return entity
       } catch (err) {
         setError(toUserFacingErrorMessage(err))
@@ -377,7 +414,16 @@ export function FormEditorProvider({ children }: { children: ReactNode }) {
         setIsLoading(false)
       }
     },
-    [formWorkspaceId],
+    [
+      formWorkspaceId,
+      location.hash,
+      location.pathname,
+      navigate,
+      queryWorkspaceId,
+      searchParams,
+      switchWorkspace,
+      workspaces,
+    ],
   )
 
   const ensureFormLoaded = useCallback(

@@ -1,4 +1,5 @@
 import { AlertTriangle } from 'lucide-react'
+import { createPortal } from 'react-dom'
 
 export type ConfirmActionModalProps = {
   title: string
@@ -31,7 +32,7 @@ export function ConfirmActionModal({
       ? 'bg-[#2563eb] hover:bg-blue-700'
       : 'bg-rose-600 hover:bg-rose-700'
 
-  return (
+  return createPortal(
     <div
       className="fixed inset-0 z-[100] flex items-center justify-center bg-black/40 p-4"
       onClick={onCancel}
@@ -78,6 +79,7 @@ export function ConfirmActionModal({
           </button>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body,
   )
 }

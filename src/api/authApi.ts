@@ -4,12 +4,17 @@ import type { AuthResponse, UserProfile } from '../auth/types'
 export type Credentials = {
   email: string
   password: string
+  rememberMe?: boolean
 }
 
 export function login(credentials: Credentials): Promise<AuthResponse> {
   return apiRequest<AuthResponse>('/auth/login', {
     method: 'POST',
-    body: credentials,
+    body: {
+      email: credentials.email,
+      password: credentials.password,
+      rememberMe: Boolean(credentials.rememberMe),
+    },
     auth: false,
   })
 }

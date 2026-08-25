@@ -12,7 +12,7 @@ export function HeroSection({ authTo }: HeroSectionProps) {
       {/* Colonne Gauche : Titre accrocheur et bouton d'appel à l'action */}
       <div className="space-y-6 text-center md:text-left">
         <h1 className="text-4xl font-bold leading-tight text-slate-900 md:text-5xl lg:text-6xl tracking-tight">
-          Créez des formulaires intelligents en 10 secondes avec l'IA
+          Créez des formulaires professionnels en quelques minutes
         </h1>
 
         {/* Sous-titre adapté selon la taille d'écran */}

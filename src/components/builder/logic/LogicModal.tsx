@@ -1,4 +1,5 @@
 import { useCallback, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { X } from 'lucide-react'
 import { useFormEditor } from '../../dashboard/forms/FormEditorContext'
 import { CalculationsPanel } from './CalculationsPanel'
@@ -57,9 +58,9 @@ export function LogicModal({ onClose }: LogicModalProps) {
     [form.calculations, form.logicRules, persist],
   )
 
-  return (
+  return createPortal(
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/45 p-4 sm:p-8"
+      className="fixed inset-0 z-[90] flex items-center justify-center bg-slate-900/45 p-4 sm:p-8"
       onClick={onClose}
       role="presentation"
     >
@@ -132,6 +133,7 @@ export function LogicModal({ onClose }: LogicModalProps) {
           </p>
         ) : null}
       </div>
-    </div>
+    </div>,
+    document.body,
   )
 }

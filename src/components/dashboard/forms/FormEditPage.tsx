@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { Bot, CheckCircle2, GitFork } from 'lucide-react'
 import { FormEditorShell } from './FormEditorShell'
@@ -115,6 +116,7 @@ import { normalizeReviewConfig } from '../../builder/review/reviewTypes'
 import {
   LoginCanvas,
   LoginSettingsPanel,
+  isPlaceholderLoginDescription,
   normalizeLoginConfig,
 } from '../../builder/login'
 import {
@@ -136,7 +138,7 @@ import { SHOW_AI_FEATURES } from '../cdaUiFlags'
 /** Chat agent ouvert via le bouton « Agent IA » sous Thème (style Fillout). */
 const AGENT_CHAT_ENABLED = SHOW_AI_FEATURES
 
-const MOVE_ELEMENT_PAGE_TYPES = new Set(['form', 'scheduling', 'review'])
+const MOVE_ELEMENT_PAGE_TYPES = new Set(['form', 'scheduling'])
 
 type MoveElementTarget =
   | { kind: 'field'; fieldId: number; fromPageId: string }
@@ -207,8 +209,8 @@ function RenameModal({
 }) {
   const [value, setValue] = useState(title)
 
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4" onClick={onClose}>
+  return createPortal(
+    <div className="fixed inset-0 z-[90] flex items-center justify-center bg-black/40 p-4" onClick={onClose}>
       <div
         className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-6 shadow-xl"
         onClick={(event) => event.stopPropagation()}
@@ -242,38 +244,86 @@ function RenameModal({
           </button>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body,
   )
 }
 
-function PageTypeMenu({ onSelect, onClose }: { onSelect: (type: FormPageType) => void; onClose: () => void }) {
-  return (
-    <div className="absolute bottom-14 left-0 z-50 w-72 overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xl">
-      <div className="border-b border-slate-100 px-3 py-2 text-xs font-semibold uppercase tracking-wide text-slate-400">
-        Choisir un type de page
+function PageTypeMenu({
+  onSelect,
+  onClose,
+  anchorRef,
+}: {
+  onSelect: (type: FormPageType) => void
+  onClose: () => void
+  anchorRef: React.RefObject<HTMLElement | null>
+}) {
+  const [pos, setPos] = useState<{ bottom: number; left: number } | null>(null)
+
+  useEffect(() => {
+    function place() {
+      const rect = anchorRef.current?.getBoundingClientRect()
+      if (!rect) return
+      setPos({
+        bottom: window.innerHeight - rect.top + 8,
+        left: Math.max(12, Math.min(rect.left, window.innerWidth - 300)),
+      })
+    }
+    place()
+    window.addEventListener('resize', place)
+    window.addEventListener('scroll', place, true)
+    return () => {
+      window.removeEventListener('resize', place)
+      window.removeEventListener('scroll', place, true)
+    }
+  }, [anchorRef])
+
+  return createPortal(
+    <>
+      <button
+        type="button"
+        className="fixed inset-0 z-[80] cursor-default"
+        aria-label="Fermer le menu"
+        onClick={onClose}
+      />
+      <div
+        data-page-type-menu
+        className="fixed z-[90] w-72 overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xl"
+        style={{
+          bottom: pos?.bottom ?? 72,
+          left: pos?.left ?? 16,
+          visibility: pos ? 'visible' : 'hidden',
+        }}
+        role="menu"
+      >
+        <div className="border-b border-slate-100 px-3 py-2 text-xs font-semibold uppercase tracking-wide text-slate-400">
+          Choisir un type de page
+        </div>
+        <div className="max-h-80 overflow-y-auto p-1">
+          {pageTypeOptions.map((option) => {
+            return (
+              <button
+                key={option.type}
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  onSelect(option.type)
+                  onClose()
+                }}
+                className="flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left transition hover:bg-slate-50"
+              >
+                <PageTypeGlyph type={option.type} iconSize={18} className="h-8 w-8" />
+                <span className="min-w-0">
+                  <span className="block text-sm font-semibold text-slate-900">{option.label}</span>
+                  <span className="block text-xs text-slate-500">{option.description}</span>
+                </span>
+              </button>
+            )
+          })}
+        </div>
       </div>
-      <div className="max-h-80 overflow-y-auto p-1">
-        {pageTypeOptions.map((option) => {
-          return (
-          <button
-            key={option.type}
-            type="button"
-            onClick={() => {
-              onSelect(option.type)
-              onClose()
-            }}
-              className="flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left transition hover:bg-slate-50"
-            >
-              <PageTypeGlyph type={option.type} iconSize={18} className="h-8 w-8" />
-              <span className="min-w-0">
-              <span className="block text-sm font-semibold text-slate-900">{option.label}</span>
-              <span className="block text-xs text-slate-500">{option.description}</span>
-            </span>
-          </button>
-          )
-        })}
-      </div>
-    </div>
+    </>,
+    document.body,
   )
 }
 
@@ -510,6 +560,7 @@ export function FormEditPage() {
       if (target.closest('[data-form-field-chrome]')) return
       if (target.closest('[data-review-chrome]')) return
       if (target.closest('[data-form-settings-panel]')) return
+      if (target.closest('[data-page-type-menu]')) return
       if (target.closest('[data-conditional-logic-builder]')) return
       if (target.closest('[data-ending-settings-panel]')) return
       if (target.closest('[data-review-settings-panel]')) return
@@ -539,6 +590,7 @@ export function FormEditPage() {
       const target = event.target as Node | null
       if (!target) return
       if (pageMenuRef.current?.contains(target)) return
+      if (target instanceof Element && target.closest('[data-page-type-menu]')) return
       setShowPageMenu(false)
     }
 
@@ -2196,9 +2248,9 @@ export function FormEditPage() {
                 if (element) void handleInsertElement(element)
               }}
             >
-              <div className="absolute left-4 top-4 z-20 flex w-36 flex-col gap-2">
-            <button
-              type="button"
+              <div className="pointer-events-auto absolute left-4 top-3 z-20 flex max-w-[calc(100%-2rem)] flex-row flex-wrap items-center gap-1.5">
+                <button
+                  type="button"
                   onClick={() => {
                     if (leftPanel === 'theme') {
                       setLeftPanel('elements')
@@ -2206,16 +2258,17 @@ export function FormEditPage() {
                     }
                     setLeftPanel('theme')
                   }}
-                  className={`inline-flex w-full items-center justify-center gap-2 rounded-full border px-3.5 py-2 text-sm font-medium shadow-md transition-colors ${
+                  className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-xs font-medium shadow-sm transition-colors ${
                     leftPanel === 'theme'
                       ? 'border-[#2563eb] bg-white text-[#2563eb]'
                       : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
                   }`}
                   aria-pressed={leftPanel === 'theme'}
                   title={leftPanel === 'theme' ? 'Fermer les thèmes' : 'Ouvrir les thèmes'}
-            >
-              🎨 Thème
-            </button>
+                >
+                  <span aria-hidden>🎨</span>
+                  Thème
+                </button>
                 <button
                   type="button"
                   disabled={!SHOW_AI_FEATURES}
@@ -2228,7 +2281,7 @@ export function FormEditPage() {
                     setLeftPanel('agent')
                     setAgentHighlighted(true)
                   }}
-                  className={`inline-flex w-full flex-col items-center justify-center gap-1 rounded-2xl border px-2.5 py-2 text-sm font-medium shadow-md transition-colors ${
+                  className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-xs font-medium shadow-sm transition-colors ${
                     !SHOW_AI_FEATURES
                       ? 'cursor-not-allowed border-slate-200 bg-white text-slate-400'
                       : leftPanel === 'agent'
@@ -2245,13 +2298,15 @@ export function FormEditPage() {
                   aria-label={!SHOW_AI_FEATURES ? 'Agent IA — bientôt disponible' : 'Agent IA'}
                   aria-pressed={leftPanel === 'agent'}
                 >
-                  {!SHOW_AI_FEATURES ? <ComingSoonBadge /> : null}
-                  <span className="inline-flex items-center gap-1.5">
-                    <Bot size={16} className={SHOW_AI_FEATURES ? 'text-[#2563eb]' : 'text-slate-400'} />
-                    Agent IA
-                  </span>
+                  {!SHOW_AI_FEATURES ? <ComingSoonBadge className="py-0" /> : null}
+                  <Bot
+                    size={13}
+                    className={SHOW_AI_FEATURES ? 'text-[#2563eb]' : 'text-slate-400'}
+                    aria-hidden
+                  />
+                  Agent IA
                 </button>
-          </div>
+              </div>
 
               {form.backgroundImage && !isCoverPage ? (
               <div
@@ -2314,7 +2369,7 @@ export function FormEditPage() {
                         'relative flex h-full min-h-0 w-full items-stretch'
                       : isCoverPage
                         ? 'relative flex min-h-full w-full items-start justify-center px-8 pb-10 pt-10'
-                        : 'relative flex min-h-full w-full items-start justify-center px-8 pb-10 pt-10'
+                        : 'relative flex min-h-full w-full items-start justify-center px-8 pb-10 pt-16'
                   }
                 >
                 {form.progressBar?.enabled && !isCoverPage ? (
@@ -2705,6 +2760,13 @@ export function FormEditPage() {
                       void persistPages().catch(() => undefined)
                     }}
                     onDescriptionBlur={() => {
+                      const raw = loginConfig.description ?? ''
+                      const normalized = isPlaceholderLoginDescription(raw) ? '' : raw.trim()
+                      if (normalized !== loginConfig.description) {
+                        updatePage(activePage.id, {
+                          loginConfig: { ...loginConfig, description: normalized },
+                        })
+                      }
                       void persistPages().catch(() => undefined)
                     }}
                   />
@@ -2843,6 +2905,7 @@ export function FormEditPage() {
                 <PageTypeMenu
                   onSelect={handleSelectPageType}
                   onClose={() => setShowPageMenu(false)}
+                  anchorRef={pageMenuRef}
                 />
               )}
             </div>

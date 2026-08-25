@@ -164,7 +164,7 @@ function BookingCustomFieldControl({
         disabled={!interactive}
         value={value}
         onChange={(event) => onChange(event.target.value)}
-        className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm outline-none"
+        className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 outline-none"
       >
         <option value="">Choisir…</option>
         {list.map((option) => (
@@ -184,7 +184,7 @@ function BookingCustomFieldControl({
         onChange={(event) => onChange(event.target.value)}
         placeholder={placeholder}
         rows={3}
-        className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm outline-none"
+        className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 caret-slate-900 outline-none placeholder:text-slate-400"
       />
     )
   }
@@ -207,7 +207,7 @@ function BookingCustomFieldControl({
       value={value}
       onChange={(event) => onChange(event.target.value)}
       placeholder={placeholder}
-      className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm outline-none"
+      className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 caret-slate-900 outline-none placeholder:text-slate-400"
     />
   )
 }
@@ -850,7 +850,7 @@ function BookingFormView({
             value={interactive ? guestName : ''}
             onChange={(event) => setGuestName(event.target.value)}
             placeholder="Nom"
-            className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm outline-none"
+            className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 caret-slate-900 outline-none placeholder:text-slate-400"
           />
         </label>
 
@@ -863,7 +863,7 @@ function BookingFormView({
               value={interactive ? guestEmail : ''}
               onChange={(event) => setGuestEmail(event.target.value)}
               placeholder="E-mail"
-              className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 pr-9 text-sm outline-none"
+              className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 pr-9 text-sm text-slate-900 caret-slate-900 outline-none placeholder:text-slate-400"
             />
             <Mail
               size={15}
@@ -1009,7 +1009,7 @@ export function NativeSchedulingEditorView({
   const showForm = isEditorPreview ? viewMode === 'booking' : Boolean(selectedSlot)
 
   return (
-    <div className="relative w-full max-w-[920px] overflow-visible rounded-2xl bg-white px-6 py-6 shadow-[0_8px_30px_rgba(0,0,0,0.12)]">
+    <div className="relative w-full max-w-[920px] overflow-visible rounded-2xl bg-white px-6 py-6 text-slate-900 shadow-[0_8px_30px_rgba(0,0,0,0.12)]">
       {showForm ? (
         <BookingFormView
           meta={meta}

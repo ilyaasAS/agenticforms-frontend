@@ -4,7 +4,7 @@ import { toUserFacingErrorMessage } from '../../../api/client'
 import { verifyFormLoginPassword } from '../../../api/publicFormApi'
 import type { FormTheme } from '../../dashboard/forms/formData'
 import type { LoginConfig } from './loginTypes'
-import { loginButtonLabel } from './loginTypes'
+import { loginButtonLabel, loginDescriptionForDisplay } from './loginTypes'
 
 const PASSWORD_LOGIN_STORAGE_PREFIX = 'agenticforms.formLoginPassword.'
 
@@ -58,10 +58,6 @@ export function LoginPasswordPublicView({
       setError('Indiquez le mot de passe.')
       return
     }
-    if (!config.passwordConfigured) {
-      setError('Mot de passe non configuré pour ce formulaire.')
-      return
-    }
     setBusy(true)
     setError(null)
     try {
@@ -99,15 +95,11 @@ export function LoginPasswordPublicView({
         <h2 className="text-2xl font-semibold" style={{ color: theme.textColor }}>
           {config.title}
         </h2>
-        {config.description.trim() ? (
+        {loginDescriptionForDisplay(config.description) ? (
           <p className="text-sm" style={{ color: theme.mutedColor }}>
-            {config.description}
+            {loginDescriptionForDisplay(config.description)}
           </p>
-        ) : (
-          <p className="text-sm" style={{ color: theme.mutedColor }}>
-            Entrez le mot de passe pour continuer
-          </p>
-        )}
+        ) : null}
       </div>
 
       <div className="space-y-3">

@@ -16,7 +16,7 @@ export function AuthShowcasePanel() {
                 <span className="h-2 w-2 rounded-full bg-[#28c840]" />
               </div>
               
-              {/* Contenu visuel simulant une interface de formulaire IA */}
+              {/* Contenu visuel simulant une interface de formulaire */}
               <div className="space-y-2 p-4">
                 <div className="h-2.5 w-2/5 rounded-full bg-[#d7deea]" />
                 <div className="h-16 rounded-lg border border-[#d7deea] bg-white" />
@@ -34,9 +34,8 @@ export function AuthShowcasePanel() {
           <div className="mx-auto mt-1 h-1.5 w-24 rounded-full bg-[#3a3a3a]" />
         </div>
 
-        {/* Slogan marketing : utilisation de &apos; pour l'apostrophe en JSX */}
         <p className="max-w-sm text-center text-lg font-medium leading-relaxed text-white/95 md:text-xl">
-          Créez des formulaires intelligents en 10 secondes avec l&apos;IA
+          Créez des formulaires professionnels en quelques minutes
         </p>
       </div>
     </aside>

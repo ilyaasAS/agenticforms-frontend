@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { ChevronDown, X } from 'lucide-react'
 import { pageNavLabel, type FormPage } from '../../dashboard/forms/formData'
 import { PageTypeGlyph } from './pageTypeIcons'
@@ -41,7 +42,7 @@ export function MoveElementToPageModal({
 
   const selectedPage = candidates.find((page) => page.id === selectedId) ?? candidates[0]
 
-  return (
+  return createPortal(
     <div className="fixed inset-0 z-[200] flex items-center justify-center bg-slate-900/40 p-4">
       <button type="button" className="absolute inset-0 cursor-default" aria-label="Fermer" onClick={onCancel} />
       <div
@@ -133,6 +134,7 @@ export function MoveElementToPageModal({
           </button>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body,
   )
 }

@@ -1,4 +1,18 @@
-import { createContext, useContext, useEffect, useMemo, useRef, useState, type CSSProperties, type DragEvent, type FocusEventHandler, type MouseEventHandler, type ReactNode } from 'react'
+import {
+  createContext,
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type CSSProperties,
+  type DragEvent,
+  type FocusEventHandler,
+  type MouseEventHandler,
+  type ReactNode,
+} from 'react'
+import { createPortal } from 'react-dom'
 import { ArrowLeftRight, Calendar, ChevronDown, Copy, GripVertical, Link, Mail, MapPin, Mic, Palette, Pencil, Phone, Settings, Trash2 } from 'lucide-react'
 
 import { toUserFacingErrorMessage } from '../../../api/client'
@@ -252,6 +266,203 @@ function DropZone({
   )
 }
 
+function FieldActionsToolbar({
+  question,
+  onOpenSettings,
+  onDuplicate,
+  onDelete,
+  onChangeFieldCatalog,
+}: {
+  question: FormQuestion
+  onOpenSettings?: (fieldId: number) => void
+  onDuplicate: () => void
+  onDelete: () => void
+  onChangeFieldCatalog?: (fieldId: number, element: CatalogElement) => void | Promise<void>
+}) {
+  const [typeOpen, setTypeOpen] = useState(false)
+  const [popoverPos, setPopoverPos] = useState<{ top: number; left: number } | null>(null)
+  const triggerRef = useRef<HTMLButtonElement | null>(null)
+  const popoverRef = useRef<HTMLDivElement | null>(null)
+  const fieldType = question.fieldType ?? questionTypeToFieldType(question.type_question)
+  const similarIds = SIMILAR_FIELD_CATALOG_IDS[fieldType] ?? []
+
+  useLayoutEffect(() => {
+    if (!typeOpen || !triggerRef.current) {
+      setPopoverPos(null)
+      return
+    }
+    const POPOVER_W = 256
+    const GAP = 8
+    const MARGIN = 12
+    function place() {
+      const rect = triggerRef.current?.getBoundingClientRect()
+      if (!rect) return
+      const popoverH = popoverRef.current?.offsetHeight ?? 280
+      let left = rect.right + GAP
+      if (left + POPOVER_W > window.innerWidth - MARGIN) {
+        left = Math.max(MARGIN, rect.left - GAP - POPOVER_W)
+      }
+      let top = rect.top
+      if (top + popoverH > window.innerHeight - MARGIN) {
+        top = Math.max(MARGIN, window.innerHeight - MARGIN - popoverH)
+      }
+      setPopoverPos({ top, left })
+    }
+    place()
+    requestAnimationFrame(place)
+    window.addEventListener('resize', place)
+    window.addEventListener('scroll', place, true)
+    return () => {
+      window.removeEventListener('resize', place)
+      window.removeEventListener('scroll', place, true)
+    }
+  }, [typeOpen, similarIds.length])
+
+  useEffect(() => {
+    if (!typeOpen) return
+    function onDoc(event: MouseEvent) {
+      const target = event.target
+      if (!(target instanceof Node)) return
+      if (triggerRef.current?.contains(target)) return
+      if (popoverRef.current?.contains(target)) return
+      setTypeOpen(false)
+    }
+    document.addEventListener('mousedown', onDoc)
+    return () => document.removeEventListener('mousedown', onDoc)
+  }, [typeOpen])
+
+  const similarElements = similarIds
+    .map((id) => ELEMENT_CATALOG.find((item) => item.id === id))
+    .filter((item): item is NonNullable<typeof item> => item != null)
+    .filter((element) => !element.stub)
+    .filter(
+      (element) =>
+        !(element.fieldType === fieldType && (question.uiComponent ?? '') === element.id),
+    )
+
+  const typePopover =
+    typeOpen && similarElements.length > 0
+      ? createPortal(
+          <div
+            ref={popoverRef}
+            data-form-field-chrome
+            className="fixed z-[90] w-64 rounded-2xl border border-slate-200 bg-white p-3 shadow-xl"
+            style={{
+              top: popoverPos?.top ?? 0,
+              left: popoverPos?.left ?? 0,
+              visibility: popoverPos ? 'visible' : 'hidden',
+            }}
+          >
+            <p className="mb-3 text-sm font-semibold text-slate-900">
+              Modifier pour un champ similaire :
+            </p>
+            <div className="grid grid-cols-3 gap-2">
+              {similarElements.map((element) => {
+                const Icon = element.icon
+                const tone = ELEMENT_BADGE_TONE_CLASS[element.badgeTone]
+                return (
+                  <button
+                    key={element.id}
+                    type="button"
+                    disabled={!onChangeFieldCatalog}
+                    onClick={(event) => {
+                      event.preventDefault()
+                      event.stopPropagation()
+                      setTypeOpen(false)
+                      void onChangeFieldCatalog?.(question.id_question, element)
+                    }}
+                    className="flex flex-col items-center gap-1.5 rounded-xl px-1 py-2 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
+                  >
+                    <span className={`${ELEMENT_BADGE_BASE_CLASS} ${tone}`} aria-hidden>
+                      {Icon ? <Icon size={16} strokeWidth={2} /> : element.label[0]}
+                    </span>
+                    <span className="line-clamp-2 text-center text-[11px] leading-tight text-slate-700">
+                      {element.label}
+                    </span>
+                  </button>
+                )
+              })}
+            </div>
+          </div>,
+          document.body,
+        )
+      : null
+
+  return (
+    <div className="flex flex-col items-center gap-0.5 rounded-full border border-slate-200 bg-white p-1 shadow-md">
+      <button
+        type="button"
+        onClick={(event) => {
+          event.preventDefault()
+          event.stopPropagation()
+          setTypeOpen(false)
+          onOpenSettings?.(question.id_question)
+        }}
+        className="flex h-8 w-8 items-center justify-center rounded-full text-[#2563eb] hover:bg-slate-50"
+        aria-label="Paramètres"
+        title="Paramètres"
+      >
+        <Settings size={16} strokeWidth={2} />
+      </button>
+      {similarIds.length > 0 ? (
+        <div className="relative">
+          <button
+            ref={triggerRef}
+            type="button"
+            onClick={(event) => {
+              event.preventDefault()
+              event.stopPropagation()
+              setTypeOpen((open) => !open)
+            }}
+            className="group/type relative flex h-8 w-8 items-center justify-center rounded-full text-slate-600 hover:bg-slate-50"
+            aria-label="Changer le type"
+            aria-expanded={typeOpen}
+          >
+            <ArrowLeftRight size={15} strokeWidth={2} aria-hidden />
+            {!typeOpen ? (
+              <span className="pointer-events-none absolute top-1/2 left-full z-30 ml-2 hidden -translate-y-1/2 whitespace-nowrap rounded-lg bg-slate-900 px-2.5 py-1.5 text-left text-xs text-white shadow-lg group-hover/type:block">
+                <span className="block font-semibold">Changer le type</span>
+                <span className="block text-[11px] text-slate-300">
+                  {fieldTypeDisplayName(fieldType)}
+                </span>
+              </span>
+            ) : null}
+          </button>
+          {typePopover}
+        </div>
+      ) : null}
+      <button
+        type="button"
+        onClick={(event) => {
+          event.preventDefault()
+          event.stopPropagation()
+          void onDuplicate()
+        }}
+        className="flex h-8 w-8 items-center justify-center rounded-full text-slate-600 hover:bg-slate-50"
+        aria-label="Dupliquer"
+        title="Dupliquer"
+      >
+        <Copy size={15} strokeWidth={2} />
+      </button>
+      <button
+        type="button"
+        draggable={false}
+        onPointerDown={(event) => event.stopPropagation()}
+        onClick={(event) => {
+          event.preventDefault()
+          event.stopPropagation()
+          void onDelete()
+        }}
+        className="flex h-8 w-8 items-center justify-center rounded-full text-rose-600 hover:bg-rose-50"
+        aria-label="Supprimer"
+        title="Supprimer"
+      >
+        <Trash2 size={15} strokeWidth={2} />
+      </button>
+    </div>
+  )
+}
+
 function FieldChrome({
   selected,
   dragging,
@@ -361,22 +572,10 @@ export function FormFieldsEditor({
   const [internalSelectedId, setInternalSelectedId] = useState<number | null>(null)
   const [localError, setLocalError] = useState<string | null>(null)
   const [adding, setAdding] = useState(false)
-  const [typePopoverId, setTypePopoverId] = useState<number | null>(null)
   const [dragItem, setDragItem] = useState<FormCanvasItem | null>(null)
   const [dropIndex, setDropIndex] = useState<number | null>(null)
   const [catalogDragging, setCatalogDragging] = useState(false)
   const [imagePickerBlockId, setImagePickerBlockId] = useState<string | null>(null)
-  const popoverRef = useRef<HTMLDivElement | null>(null)
-
-  useEffect(() => {
-    if (typePopoverId == null) return
-    function onDoc(event: MouseEvent) {
-      if (popoverRef.current?.contains(event.target as Node)) return
-      setTypePopoverId(null)
-    }
-    document.addEventListener('mousedown', onDoc)
-    return () => document.removeEventListener('mousedown', onDoc)
-  }, [typePopoverId])
 
   const selectedId =
     controlledSelectedId !== undefined ? controlledSelectedId : internalSelectedId
@@ -599,131 +798,14 @@ export function FormFieldsEditor({
   }
 
   function fieldActions(question: FormQuestion) {
-    const fieldType = question.fieldType ?? questionTypeToFieldType(question.type_question)
     return (
-      <div className="flex flex-col items-center gap-0.5 rounded-full border border-slate-200 bg-white p-1 shadow-md">
-        <button
-          type="button"
-          onClick={(event) => {
-            event.preventDefault()
-            event.stopPropagation()
-            onOpenSettings?.(question.id_question)
-          }}
-          className="flex h-8 w-8 items-center justify-center rounded-full text-[#2563eb] hover:bg-slate-50"
-          aria-label="Paramètres"
-          title="Paramètres"
-        >
-          <Settings size={16} strokeWidth={2} />
-        </button>
-        {(SIMILAR_FIELD_CATALOG_IDS[fieldType]?.length ?? 0) > 0 ? (
-          <div className="relative" ref={popoverRef}>
-            <button
-              type="button"
-              onClick={(event) => {
-                event.preventDefault()
-                event.stopPropagation()
-                setTypePopoverId((current) =>
-                  current === question.id_question ? null : question.id_question,
-                )
-              }}
-              className="group/type relative flex h-8 w-8 items-center justify-center rounded-full text-slate-600 hover:bg-slate-50"
-              aria-label="Changer le type"
-              aria-expanded={typePopoverId === question.id_question}
-            >
-              <ArrowLeftRight size={15} strokeWidth={2} aria-hidden />
-              {typePopoverId !== question.id_question ? (
-                <span className="pointer-events-none absolute top-1/2 left-full z-30 ml-2 hidden -translate-y-1/2 whitespace-nowrap rounded-lg bg-slate-900 px-2.5 py-1.5 text-left text-xs text-white shadow-lg group-hover/type:block">
-                  <span className="block font-semibold">Changer le type</span>
-                  <span className="block text-[11px] text-slate-300">
-                    {fieldTypeDisplayName(fieldType)}
-                  </span>
-                </span>
-              ) : null}
-            </button>
-            {typePopoverId === question.id_question ? (
-              <div className="absolute top-0 left-full z-40 ml-2 w-64 rounded-2xl border border-slate-200 bg-white p-3 shadow-xl">
-                <p className="mb-3 text-sm font-semibold text-slate-900">
-                  Modifier pour un champ similaire :
-                </p>
-                <div className="grid grid-cols-3 gap-2">
-                  {(SIMILAR_FIELD_CATALOG_IDS[fieldType] ?? [])
-                    .map((id) => ELEMENT_CATALOG.find((item) => item.id === id))
-                    .filter((item): item is NonNullable<typeof item> => item != null)
-                    .filter((element) => !element.stub)
-                    .filter(
-                      (element) =>
-                        !(
-                          element.fieldType === fieldType &&
-                          (question.uiComponent ?? '') === element.id
-                        ),
-                    )
-                    .map((element) => {
-                      const Icon = element.icon
-                      const tone = ELEMENT_BADGE_TONE_CLASS[element.badgeTone]
-                      return (
-                        <button
-                          key={element.id}
-                          type="button"
-                          disabled={!onChangeFieldCatalog}
-                          onClick={(event) => {
-                            event.preventDefault()
-                            event.stopPropagation()
-                            setTypePopoverId(null)
-                            void onChangeFieldCatalog?.(question.id_question, element)
-                          }}
-                          className="flex flex-col items-center gap-1.5 rounded-xl px-1 py-2 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
-                        >
-                          <span
-                            className={`${ELEMENT_BADGE_BASE_CLASS} ${tone}`}
-                            aria-hidden
-                          >
-                            {Icon ? <Icon size={18} strokeWidth={2} /> : element.label[0]}
-                          </span>
-                          <span className="text-center text-[11px] font-medium leading-tight text-slate-800">
-                            {element.label}
-                          </span>
-                        </button>
-                      )
-                    })}
-                </div>
-                {(SIMILAR_FIELD_CATALOG_IDS[fieldType] ?? []).length === 0 ? (
-                  <p className="text-xs text-slate-500">
-                    Aucun champ similaire pour ce type pour l’instant.
-                  </p>
-                ) : null}
-              </div>
-            ) : null}
-          </div>
-        ) : null}
-        <button
-          type="button"
-          onClick={(event) => {
-            event.preventDefault()
-            event.stopPropagation()
-            void handleDuplicate(question)
-          }}
-          className="flex h-8 w-8 items-center justify-center rounded-full text-slate-600 hover:bg-slate-50"
-          aria-label="Dupliquer"
-          title="Dupliquer"
-        >
-          <Copy size={15} strokeWidth={2} />
-        </button>
-        <button
-          type="button"
-          draggable={false}
-          onPointerDown={(event) => event.stopPropagation()}
-          onClick={(event) => {
-            event.preventDefault()
-            event.stopPropagation()
-            void handleDelete(question.id_question)
-          }}
-          className="flex h-8 w-8 items-center justify-center rounded-full text-rose-600 hover:bg-rose-50"
-          aria-label="Supprimer"
-          title="Supprimer"
-        >
-          <Trash2 size={15} strokeWidth={2} />
-        </button>
-      </div>
+      <FieldActionsToolbar
+        question={question}
+        onOpenSettings={onOpenSettings}
+        onDuplicate={() => handleDuplicate(question)}
+        onDelete={() => handleDelete(question.id_question)}
+        onChangeFieldCatalog={onChangeFieldCatalog}
+      />
     )
   }
 
@@ -4207,6 +4289,80 @@ function TableCanvasPreview({
   )
 }
 
+function BulkAddOptionsModal({
+  open,
+  bulkText,
+  onBulkTextChange,
+  onClose,
+  onApply,
+}: {
+  open: boolean
+  bulkText: string
+  onBulkTextChange: (value: string) => void
+  onClose: () => void
+  onApply: () => void
+}) {
+  const textareaRef = useRef<HTMLTextAreaElement>(null)
+
+  useEffect(() => {
+    if (!open) return
+    const id = window.requestAnimationFrame(() => {
+      textareaRef.current?.focus()
+    })
+    return () => window.cancelAnimationFrame(id)
+  }, [open])
+
+  if (!open) return null
+
+  return createPortal(
+    <div
+      className="fixed inset-0 z-[90] flex items-center justify-center bg-slate-900/60 p-4"
+      data-form-settings-panel
+      data-bulk-add-modal
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="bulk-add-title"
+      onPointerDown={(event) => {
+        if (event.target === event.currentTarget) onClose()
+      }}
+    >
+      <div
+        className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-4 shadow-xl"
+        onPointerDown={(event) => event.stopPropagation()}
+      >
+        <p id="bulk-add-title" className="text-sm font-semibold text-slate-900">
+          Ajout en vrac
+        </p>
+        <p className="mt-1 text-xs text-slate-500">Une option par ligne.</p>
+        <textarea
+          ref={textareaRef}
+          value={bulkText}
+          onChange={(event) => onBulkTextChange(event.target.value)}
+          rows={8}
+          className="mt-3 w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 caret-slate-900 outline-none placeholder:text-slate-400 focus:border-[#2563eb]"
+        />
+        <div className="mt-3 flex justify-end gap-2">
+          <button
+            type="button"
+            onClick={onClose}
+            className="rounded-xl px-3 py-2 text-sm font-medium text-slate-600 hover:bg-slate-50"
+          >
+            Annuler
+          </button>
+          <button
+            type="button"
+            onClick={onApply}
+            className="rounded-xl bg-slate-900 px-3 py-2 text-sm font-semibold text-white"
+          >
+            Appliquer
+          </button>
+        </div>
+      </div>
+    </div>,
+    document.body,
+  )
+}
+
 function RankingCanvasPreview({
   question,
   textColor,
@@ -4394,6 +4550,7 @@ function RankingCanvasPreview({
           type="button"
           onClick={(event) => {
             event.stopPropagation()
+            ;(event.currentTarget as HTMLButtonElement).blur()
             setBulkText(options.join('\n'))
             setBulkOpen(true)
           }}
@@ -4404,48 +4561,16 @@ function RankingCanvasPreview({
         </button>
       </div>
 
-      {bulkOpen ? (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4"
-          onClick={(event) => {
-            event.stopPropagation()
-            setBulkOpen(false)
-          }}
-        >
-          <div
-            className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-4 shadow-xl"
-            onClick={(event) => event.stopPropagation()}
-          >
-            <p className="text-sm font-semibold text-slate-900">Ajout en vrac</p>
-            <p className="mt-1 text-xs text-slate-500">Une option par ligne.</p>
-            <textarea
-              value={bulkText}
-              onChange={(event) => setBulkText(event.target.value)}
-              rows={8}
-              className="mt-3 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm outline-none focus:border-[#2563eb]"
-            />
-            <div className="mt-3 flex justify-end gap-2">
-              <button
-                type="button"
-                onClick={() => setBulkOpen(false)}
-                className="rounded-xl px-3 py-2 text-sm font-medium text-slate-600 hover:bg-slate-50"
-              >
-                Annuler
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  commitOptions(parseBulkOptions(bulkText))
-                  setBulkOpen(false)
-                }}
-                className="rounded-xl bg-slate-900 px-3 py-2 text-sm font-semibold text-white"
-              >
-                Appliquer
-              </button>
-            </div>
-          </div>
-        </div>
-      ) : null}
+      <BulkAddOptionsModal
+        open={bulkOpen}
+        bulkText={bulkText}
+        onBulkTextChange={setBulkText}
+        onClose={() => setBulkOpen(false)}
+        onApply={() => {
+          commitOptions(parseBulkOptions(bulkText))
+          setBulkOpen(false)
+        }}
+      />
     </div>
   )
 }
@@ -4627,6 +4752,7 @@ function MultipleChoiceCanvasPreview({
           type="button"
           onClick={(event) => {
             event.stopPropagation()
+            ;(event.currentTarget as HTMLButtonElement).blur()
             setBulkText(options.join('\n'))
             setBulkOpen(true)
           }}
@@ -4637,50 +4763,16 @@ function MultipleChoiceCanvasPreview({
         </button>
       </div>
 
-      {bulkOpen ? (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4"
-          onClick={(event) => {
-            event.stopPropagation()
-            setBulkOpen(false)
-          }}
-        >
-          <div
-            className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-4 shadow-xl"
-            onClick={(event) => event.stopPropagation()}
-          >
-            <p className="text-sm font-semibold text-slate-900">Ajout en vrac</p>
-            <p className="mt-1 text-xs text-slate-500">
-              Une option par ligne.
-            </p>
-            <textarea
-              value={bulkText}
-              onChange={(event) => setBulkText(event.target.value)}
-              rows={8}
-              className="mt-3 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm outline-none focus:border-[#2563eb]"
-            />
-            <div className="mt-3 flex justify-end gap-2">
-              <button
-                type="button"
-                onClick={() => setBulkOpen(false)}
-                className="rounded-xl px-3 py-2 text-sm font-medium text-slate-600 hover:bg-slate-50"
-              >
-                Annuler
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  commitOptions(parseBulkOptions(bulkText))
-                  setBulkOpen(false)
-                }}
-                className="rounded-xl bg-slate-900 px-3 py-2 text-sm font-semibold text-white"
-              >
-                Appliquer
-              </button>
-            </div>
-          </div>
-        </div>
-      ) : null}
+      <BulkAddOptionsModal
+        open={bulkOpen}
+        bulkText={bulkText}
+        onBulkTextChange={setBulkText}
+        onClose={() => setBulkOpen(false)}
+        onApply={() => {
+          commitOptions(parseBulkOptions(bulkText))
+          setBulkOpen(false)
+        }}
+      />
     </div>
   )
 }
@@ -4850,6 +4942,7 @@ function CheckboxesCanvasPreview({
           type="button"
           onClick={(event) => {
             event.stopPropagation()
+            ;(event.currentTarget as HTMLButtonElement).blur()
             setBulkText(options.join('\n'))
             setBulkOpen(true)
           }}
@@ -4860,48 +4953,16 @@ function CheckboxesCanvasPreview({
         </button>
       </div>
 
-      {bulkOpen ? (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4"
-          onClick={(event) => {
-            event.stopPropagation()
-            setBulkOpen(false)
-          }}
-        >
-          <div
-            className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-4 shadow-xl"
-            onClick={(event) => event.stopPropagation()}
-          >
-            <p className="text-sm font-semibold text-slate-900">Ajout en vrac</p>
-            <p className="mt-1 text-xs text-slate-500">Une option par ligne.</p>
-            <textarea
-              value={bulkText}
-              onChange={(event) => setBulkText(event.target.value)}
-              rows={8}
-              className="mt-3 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm outline-none focus:border-[#2563eb]"
-            />
-            <div className="mt-3 flex justify-end gap-2">
-              <button
-                type="button"
-                onClick={() => setBulkOpen(false)}
-                className="rounded-xl px-3 py-2 text-sm font-medium text-slate-600 hover:bg-slate-50"
-              >
-                Annuler
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  commitOptions(parseBulkOptions(bulkText))
-                  setBulkOpen(false)
-                }}
-                className="rounded-xl bg-slate-900 px-3 py-2 text-sm font-semibold text-white"
-              >
-                Appliquer
-              </button>
-            </div>
-          </div>
-        </div>
-      ) : null}
+      <BulkAddOptionsModal
+        open={bulkOpen}
+        bulkText={bulkText}
+        onBulkTextChange={setBulkText}
+        onClose={() => setBulkOpen(false)}
+        onApply={() => {
+          commitOptions(parseBulkOptions(bulkText))
+          setBulkOpen(false)
+        }}
+      />
     </div>
   )
 }

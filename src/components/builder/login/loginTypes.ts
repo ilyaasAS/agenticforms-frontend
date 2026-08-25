@@ -25,6 +25,24 @@ export const DEFAULT_EMAIL_LOGIN_TITLE = 'Connectez-vous pour continuer'
 export const DEFAULT_PASSWORD_LOGIN_TITLE = 'Entrez le mot de passe pour continuer'
 export const DEFAULT_LOGIN_DESCRIPTION = 'Description (facultatif)'
 
+/** Placeholders d’édition — ne doivent jamais s’afficher comme vraie description. */
+export const PLACEHOLDER_LOGIN_DESCRIPTIONS = new Set([
+  '',
+  DEFAULT_LOGIN_DESCRIPTION,
+  'Description (optional)',
+  'Description (optionnel)',
+])
+
+export function isPlaceholderLoginDescription(value: string | undefined | null): boolean {
+  return PLACEHOLDER_LOGIN_DESCRIPTIONS.has((value ?? '').trim())
+}
+
+/** Description visible pour le répondant (vide si placeholder / non renseignée). */
+export function loginDescriptionForDisplay(value: string | undefined | null): string {
+  const trimmed = (value ?? '').trim()
+  return isPlaceholderLoginDescription(trimmed) ? '' : trimmed
+}
+
 /** Titres “par défaut” (FR + anciens EN) : on peut les remplacer au switch E-mail ↔ Mot de passe. */
 export const GENERIC_LOGIN_TITLES = new Set([
   '',
@@ -50,7 +68,7 @@ export const DEFAULT_LOGIN_CONFIG: LoginConfig = {
   limitSubtitle: 'Contactez le propriétaire du formulaire.',
   emailSubject: 'Votre code de sécurité',
   title: DEFAULT_EMAIL_LOGIN_TITLE,
-  description: DEFAULT_LOGIN_DESCRIPTION,
+  description: '',
 }
 
 function parseMethods(raw: unknown): LoginMethod[] {
@@ -94,10 +112,8 @@ export function normalizeLoginConfig(raw: unknown): LoginConfig {
     title = DEFAULT_PASSWORD_LOGIN_TITLE
   }
   const rawDescription = typeof obj.description === 'string' ? obj.description : ''
-  const description =
-    rawDescription === 'Description (optional)' || !rawDescription
-      ? DEFAULT_LOGIN_DESCRIPTION
-      : rawDescription
+  // Placeholders EN/FR → chaîne vide (affichage public masqué ; éditeur via placeholder HTML).
+  const description = isPlaceholderLoginDescription(rawDescription) ? '' : rawDescription.trim()
   return {
     verificationType,
     methods: parseMethods(obj.methods),

@@ -1,7 +1,9 @@
 import { Lock, Mail } from 'lucide-react'
 import type { FormTheme } from '../../dashboard/forms/formData'
 import {
+  DEFAULT_LOGIN_DESCRIPTION,
   loginButtonLabel,
+  loginDescriptionForDisplay,
   loginMethodEnabled,
   type LoginConfig,
 } from './loginTypes'
@@ -69,7 +71,8 @@ export function LoginCanvas({
               value={config.description}
               onChange={(event) => onDescriptionChange?.(event.target.value)}
               onBlur={() => onDescriptionBlur?.()}
-              className="w-full bg-transparent text-center text-sm outline-none"
+              placeholder={DEFAULT_LOGIN_DESCRIPTION}
+              className="w-full bg-transparent text-center text-sm outline-none placeholder:opacity-60"
               style={{ color: theme.mutedColor }}
             />
           </>
@@ -78,9 +81,9 @@ export function LoginCanvas({
             <h2 className="text-2xl font-semibold" style={{ color: theme.textColor }}>
               {config.title}
             </h2>
-            {config.description.trim() ? (
+            {loginDescriptionForDisplay(config.description) ? (
               <p className="text-sm" style={{ color: theme.mutedColor }}>
-                {config.description}
+                {loginDescriptionForDisplay(config.description)}
               </p>
             ) : null}
           </>

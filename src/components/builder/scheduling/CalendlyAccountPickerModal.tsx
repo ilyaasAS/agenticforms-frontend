@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { createPortal } from 'react-dom'
 
 type CalendlyAccountPickerModalProps = {
   email?: string | null
@@ -25,7 +26,7 @@ export function CalendlyAccountPickerModal({
     else onContinue()
   }
 
-  return (
+  return createPortal(
     <div
       className="fixed inset-0 z-[60] flex items-center justify-center bg-black/25 p-4"
       onClick={onClose}
@@ -69,6 +70,7 @@ export function CalendlyAccountPickerModal({
           Continuer
         </button>
       </div>
-    </div>
+    </div>,
+    document.body,
   )
 }

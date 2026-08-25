@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react'
+import { createPortal } from 'react-dom'
 
 type ModalShellProps = {
   title: string
@@ -18,9 +19,9 @@ export function ModalShell({
   const widthClass =
     maxWidth === 'xl' ? 'max-w-3xl' : maxWidth === 'md' ? 'max-w-md' : 'max-w-2xl'
 
-  return (
+  return createPortal(
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"
+      className="fixed inset-0 z-[90] flex items-center justify-center bg-black/40 p-4"
       onClick={onClose}
       role="presentation"
     >
@@ -56,6 +57,7 @@ export function ModalShell({
         </div>
         <div className="px-6 py-5">{children}</div>
       </div>
-    </div>
+    </div>,
+    document.body,
   )
 }
