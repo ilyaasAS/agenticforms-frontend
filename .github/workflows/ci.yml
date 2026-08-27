@@ -5,7 +5,8 @@ on:
   pull_request:
 
 jobs:
-  lint-and-build:
+  unit:
+    name: Lint, tests unitaires et build
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -20,3 +21,29 @@ jobs:
         run: npm test
       - name: Typecheck et build
         run: npm run build
+
+  e2e:
+    name: Tests E2E (Playwright)
+    needs: unit
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+      - run: npm ci
+      - name: Installer Chromium (Playwright)
+        run: npx playwright install --with-deps chromium
+      - name: Parcours auth E2E
+        env:
+          # Site en production (même cible que les tests locaux)
+          E2E_BASE_URL: https://agenticforms.duckdns.org
+        run: npm run test:e2e
+      - name: Publier le rapport Playwright
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report
+          path: playwright-report/
+          retention-days: 7
