@@ -16,6 +16,13 @@ dist
 dist-ssr
 *.local
 
+# Tests / coverage / Playwright
+coverage
+playwright-report
+test-results
+blob-report
+playwright/.cache
+
 # Editor directories and files
 .vscode/*
 !.vscode/extensions.json

@@ -1,15 +1,10 @@
 import { useState, type FormEvent } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { resetPassword } from '../../api/authApi'
+import { isStrongPassword } from '../../auth/passwordRules'
 import { ApiError } from '../../auth/types'
 import { AuthField } from './AuthField'
 import { AuthLayout } from './AuthLayout'
-
-function isStrongPassword(password: string): boolean {
-  return password.length >= 16
-    && /[A-Z]/.test(password)
-    && /[\d\W_]/.test(password)
-}
 
 export function ResetPasswordPage() {
   const [searchParams] = useSearchParams()

@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent } from 'react'
 import { Link, Navigate, useNavigate, useSearchParams } from 'react-router-dom'
 import { ApiError } from '../../auth/types'
 import { useAuth } from '../../auth/AuthContext'
+import { isStrongPassword } from '../../auth/passwordRules'
 import { AuthDivider } from './AuthDivider'
 import { AuthField } from './AuthField'
 import { AuthLayout } from './AuthLayout'
@@ -35,9 +36,7 @@ export function SignupPage() {
     event.preventDefault()
     setError(null)
 
-    if (password.length < 16
-        || !/[A-Z]/.test(password)
-        || !/[\d\W_]/.test(password)) {
+    if (!isStrongPassword(password)) {
       setError('Le mot de passe doit contenir au moins 16 caractères, une majuscule et un chiffre ou caractère spécial.')
       return
     }
